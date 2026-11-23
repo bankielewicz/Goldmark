@@ -152,6 +152,11 @@ public sealed class ApiTokenTests(SqlServerFixture sql)
             Assert.Equal("Bearer error=\"insufficient_scope\"", refused.Headers["WWW-Authenticate"]);
         }
 
+        // Whatever the request accepts: a script asking for the graph's CSV without relationships:read gets the same 403.
+        var csv = await TokenClient(scenario, readerSecret, "text/csv").SendAsync(HttpMethod.Post, "/api/v1/graph/export", new { ci = vm }, antiforgery: false);
+        Assert.True(csv.Status == HttpStatusCode.Forbidden, csv.ToString());
+        Assert.Equal(("application/problem+json", "Bearer error=\"insufficient_scope\""), (csv.ContentType, csv.Headers["WWW-Authenticate"]));
+
         Assert.Equal(HttpStatusCode.Forbidden, (await loader.GetAsync($"/api/v1/cis/{vm}")).Status);
 
         // cis:write changes a CI without an anti-forgery token, as itself: ChangedBy, the CI, its history and the audit log name the token.
@@ -260,6 +265,9 @@ public sealed class ApiTokenTests(SqlServerFixture sql)
         var refused = await client.GetAsync("/api/v1/cis");
         AssertUnauthorized(refused);
         Assert.Equal("Bearer error=\"invalid_token\"", refused.Headers["WWW-Authenticate"]);
+        var refusedCsv = await TokenClient(scenario, secret, "text/csv").GetAsync("/api/v1/cis");
+        AssertUnauthorized(refusedCsv);
+        Assert.Equal("Bearer error=\"invalid_token\"", refusedCsv.Headers["WWW-Authenticate"]);
         var revoked = Token(AuthScenario.Ok(await admin.GetAsync("/api/v1/tokens")), id);
         Assert.Equal(("revoked", adminPerson.Id), (revoked.Value("status"), revoked.GetProperty("revokedBy").GetProperty("id").GetGuid()));
         Assert.NotEqual(JsonValueKind.Null, revoked.GetProperty("revokedAt").ValueKind);
@@ -328,6 +336,11 @@ public sealed class ApiTokenTests(SqlServerFixture sql)
         Assert.InRange(int.Parse(limited.Headers["Retry-After"], CultureInfo.InvariantCulture), 1, 60);
         Assert.True(limited.Headers.ContainsKey("Content-Security-Policy"));
         Assert.Equal("no-store", limited.CacheControl);
+        // Whatever the request accepts: a script asking for CSV gets the same 429.
+        var limitedCsv = await TokenClient(scenario, first, "text/csv").GetAsync("/api/v1/cis");
+        Assert.Equal((HttpStatusCode.TooManyRequests, "rate-limited", "application/problem+json"), (limitedCsv.Status, limitedCsv.Code, limitedCsv.ContentType));
+        Assert.InRange(int.Parse(limitedCsv.Headers["Retry-After"], CultureInfo.InvariantCulture), 1, 60);
+        Assert.Equal(limited.Body.EnumerateObject().Select(p => p.Name), limitedCsv.Body.EnumerateObject().Select(p => p.Name));
         // A refused request counts too.
         Assert.Equal(HttpStatusCode.TooManyRequests, (await client.GetAsync("/api/v1/users")).Status);
 
@@ -563,11 +576,19 @@ public sealed class ApiTokenTests(SqlServerFixture sql)
         Assert.All(plans, p => Assert.True(SeeksActorIndex(p.Plan), $"No seek of IX_AuditLog_Actor in the plan of: {p.Text}"));
     }
 
-    /// <summary>A script's client: the token in every request's Authorization header, no cookies, no anti-forgery token.</summary>
-    private static ApiClient TokenClient(AuthScenario scenario, string secret)
+    /// <summary>
+    /// A script's client: the token in every request's Authorization header, no cookies, no anti-forgery token, and the
+    /// media type it accepts when <paramref name="accept"/> names one.
+    /// </summary>
+    private static ApiClient TokenClient(AuthScenario scenario, string secret, string? accept = null)
     {
         var http = scenario.App.CreateDefaultClient(new Uri("https://localhost"));
         http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", secret);
+        if (accept is not null)
+        {
+            http.DefaultRequestHeaders.Accept.ParseAdd(accept);
+        }
+
         return new ApiClient(http, new CookieContainer());
     }
 

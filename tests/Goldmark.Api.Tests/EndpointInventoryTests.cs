@@ -371,11 +371,11 @@ public sealed class EndpointInventoryTests(GoldmarkFactory factory) : IClassFixt
 
     private static string? Scope(RouteEndpoint endpoint) => endpoint.Metadata.GetMetadata<EndpointAccess>()?.TokenScope;
 
-    private static string Url(string pattern) =>
+    internal static string Url(string pattern) =>
         pattern.Replace("{id:guid}", Guid.NewGuid().ToString("D"), StringComparison.Ordinal).Replace("{type}", "VirtualMachine", StringComparison.Ordinal)
             .Replace("{name}", "costCentre", StringComparison.Ordinal);
 
-    private static StringContent? Json(string method) =>
+    internal static StringContent? Json(string method) =>
         method is "GET" or "HEAD" or "DELETE" ? null : new StringContent("{}", Encoding.UTF8, "application/json");
 
     /// <summary>An endpoint convention builder that records nothing, for the argument checks of <c>RequireAccess</c>.</summary>

@@ -77,7 +77,8 @@ internal static class GoldmarkApplication
         builder.Services.AddHostedService<AuditRetentionJob>();
         builder.Services.AddSingleton<SpaShell>();
         builder.Services.AddGoldmarkHealthChecks();
-        builder.Services.AddProblemDetails();
+        // The fallback writer must come after ASP.NET Core's, which answers every request that accepts JSON.
+        builder.Services.AddProblemDetails().AddSingleton<IProblemDetailsWriter, AnyAcceptProblemDetailsWriter>();
         builder.Services.ConfigureHttpJsonOptions(json => json.SerializerOptions.Converters.Add(new UtcDateTimeConverter()));
         builder.Services.AddGoldmarkAuth();
 
