@@ -33,6 +33,7 @@ import { localHint, withAsOf } from '../asOf';
 import { followLink } from '../router';
 import { ErrorBar, ScrollBox } from './common';
 import { asApiError, TypeIcon, type CiDetail, type CiReference, type CiType } from './inventory';
+import { TokenName } from './who';
 
 /**
  * Screen 5's History tab (US-43; DEC-047 items 6 to 10; the slice 7 boards `Main`, `Hist*`): the CI's changes,
@@ -41,10 +42,15 @@ import { asApiError, TypeIcon, type CiDetail, type CiReference, type CiType } fr
  * force at that moment is marked "Shown above".
  */
 
+/**
+ * Who made a change: `kind` `user`, an account (`displayName` while it exists); `token`, an API token by its `name`
+ * (slice 8, DEC-048); `other`, a source's text in `name` (slice 10).
+ */
 interface HistoryActor {
   id: string | null;
   displayName: string | null;
   name: string | null;
+  kind?: 'user' | 'token' | 'other';
 }
 
 interface HistoryChange {
@@ -292,6 +298,7 @@ const attributeRemoval = (entry: HistoryEntry) =>
 
 function whoName(by: HistoryActor | null): string {
   if (!by) return 'Unknown';
+  if (by.kind === 'token') return by.name ?? 'An API token';
   if (by.displayName) return by.displayName;
   return by.id ? 'Former user' : (by.name ?? 'Unknown');
 }
@@ -356,12 +363,14 @@ function summary(entry: HistoryEntry, references: Record<string, CiReference>): 
 
 /**
  * Who made a change: initials and the name; in the timeline a former user gets the person icon, in the detail the
- * name alone, in full weight (the boards). Nobody on record reads "Unknown".
+ * name alone, in full weight (the boards). Nobody on record reads "Unknown". An API token is the key, its name and
+ * "API token", in both places (slice 8).
  */
 function Who({ by, detail = false }: { by: HistoryActor | null; detail?: boolean }) {
   const styles = useStyles();
   const name = whoName(by);
   if (!by) return <span className={styles.unknown}>Unknown</span>;
+  if (by.kind === 'token') return <TokenName name={by.name} />;
   return (
     <span className={detail ? styles.by : styles.who}>
       {by.displayName ? (
@@ -642,7 +651,13 @@ function Detail({
       </div>
       {entry.kind === 'retired' || entry.kind === 'restored' ? (
         <Text as="p" size={400}>
-          {entry.by ? `${name} ${entry.kind} this CI.` : `This CI was ${entry.kind}.`}
+          {entry.by ? (
+            <>
+              {entry.by.kind === 'token' ? <TokenName name={entry.by.name} /> : name} {entry.kind} this CI.
+            </>
+          ) : (
+            `This CI was ${entry.kind}.`
+          )}
         </Text>
       ) : null}
       {attributeRemoval(entry) ? (

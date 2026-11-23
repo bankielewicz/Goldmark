@@ -58,6 +58,7 @@ import {
   type RedundancyGroupUse,
   type Relationship,
 } from './relationships';
+import { ChangedByName } from './who';
 
 const useStyles = makeStyles({
   drawer: { width: '480px', maxWidth: '100vw' },
@@ -402,7 +403,7 @@ export function RelationshipPanel({
           {reviewed ? (
             <Notice intent="warning">
               <strong>
-                {reviewed.theirs.changedBy?.displayName ?? 'Someone else'} saved changes at{' '}
+                <ChangedByName by={reviewed.theirs.changedBy} fallback="Someone else" /> saved changes at{' '}
                 {formatUtcTime(reviewed.theirs.changedAt)} UTC.
               </strong>{' '}
               The redundancy group now shows theirs, with yours beneath. Save keeps what the field shows.
@@ -641,9 +642,12 @@ export function RelationshipPanel({
           <DialogBody>
             <DialogTitle>This relationship changed while you were editing</DialogTitle>
             <DialogContent id="relationship-conflict-body">
-              {conflict
-                ? `${conflict.changedBy?.displayName ?? 'Someone else'} changed its redundancy group at ${formatUtcTime(conflict.changedAt)} UTC. Your change isn’t saved yet.`
-                : null}
+              {conflict ? (
+                <>
+                  <ChangedByName by={conflict.changedBy} fallback="Someone else" /> changed its redundancy group at{' '}
+                  {formatUtcTime(conflict.changedAt)} UTC. Your change isn’t saved yet.
+                </>
+              ) : null}
             </DialogContent>
             <DialogActions>
               <Button

@@ -41,7 +41,7 @@ import {
   FlowchartRegular,
   MoreHorizontalRegular,
 } from '@fluentui/react-icons';
-import { useCallback, useEffect, useState, type ReactElement } from 'react';
+import { useCallback, useEffect, useState, type ReactElement, type ReactNode } from 'react';
 
 import { api, ApiError } from '../api';
 import { readOnlyTip, useAsOf, withAsOf } from '../asOf';
@@ -71,9 +71,18 @@ import {
   type CiDetail,
   type CiType,
 } from '../ui/inventory';
+import { ChangedByName, isToken, TokenName } from '../ui/who';
 
 const useStyles = makeStyles({
-  changed: { color: tokens.colorNeutralForeground3 },
+  // "Changed 2 h ago by": a token as who follows it with the key, its name and "API token" (slice 8 boards).
+  changed: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    columnGap: tokens.spacingHorizontalSNudge,
+    flexWrap: 'wrap',
+    alignSelf: 'flex-start',
+    color: tokens.colorNeutralForeground3,
+  },
   retiredTitle: { color: tokens.colorNeutralForeground2 },
   panel: {
     backgroundColor: tokens.colorNeutralBackground1,
@@ -327,7 +336,12 @@ function CiView({ id }: { id: string }) {
 
   const retired = ci.lifecycleState === 'Retired';
   const type = types?.find((t) => t.name === ci.type);
-  const who = ci.changedBy?.displayName ?? (ci.changedBy ? 'a removed account' : 'System');
+  // A change made with an API token names the token, never the Admin who created it (DEC-048).
+  const who: ReactNode = isToken(ci.changedBy) ? (
+    <TokenName name={ci.changedBy.name ?? null} />
+  ) : (
+    (ci.changedBy?.displayName ?? (ci.changedBy ? 'a removed account' : 'System'))
+  );
   const graphPath = withAsOf(`/graph?ci=${ci.id}`, asOf);
   // In a past view every change is disabled where it would show, with the one Tooltip (Notes default 10), under
   // the button as the boards draw it: above, it would cover the banner.
@@ -676,9 +690,12 @@ function CiView({ id }: { id: string }) {
           <DialogBody>
             <DialogTitle>This CI changed meanwhile</DialogTitle>
             <DialogContent id="changed-body">
-              {changedMeanwhile
-                ? `${changedMeanwhile.changedBy?.displayName ?? 'Someone else'} saved changes at ${formatUtcTime(changedMeanwhile.changedAt)} UTC. Nothing was changed by you yet.`
-                : null}
+              {changedMeanwhile ? (
+                <>
+                  <ChangedByName by={changedMeanwhile.changedBy} fallback="Someone else" /> saved changes at{' '}
+                  {formatUtcTime(changedMeanwhile.changedAt)} UTC. Nothing was changed by you yet.
+                </>
+              ) : null}
             </DialogContent>
             <DialogActions>
               <Button

@@ -15,6 +15,36 @@ function notify() {
 }
 
 /**
+ * A page that mustn't be left without asking (the shown-once API token, slice 8): it sees every move inside the app
+ * first and returns true to hold it, then calls `leave` if the person leaves all the same. A full page load or a
+ * closed tab is the browser's to ask about (`beforeunload`).
+ */
+export type LeaveGuard = (to: string, leave: () => void) => boolean;
+
+let leaveGuard: LeaveGuard | null = null;
+
+/** Sets the page's guard; the function it returns removes it (and no guard set since). */
+export function setLeaveGuard(guard: LeaveGuard): () => void {
+  leaveGuard = guard;
+  return () => {
+    if (leaveGuard === guard) leaveGuard = null;
+  };
+}
+
+/** The address the app shows, which the browser's Back and Forward have already left when a guard holds them. */
+let shown = window.location.pathname + window.location.search + window.location.hash;
+
+function move(to: string, replace: boolean) {
+  if (replace) {
+    window.history.replaceState(null, '', to);
+  } else {
+    window.history.pushState(null, '', to);
+  }
+  shown = to;
+  notify();
+}
+
+/**
  * How many times the address has changed since the app loaded: every `navigate` and every move through the
  * browser's history. Something that waits for an answer compares it before and after, so the answer isn't applied
  * to an address the person has left, even when they came back to the same one (Back, then Forward).
@@ -23,7 +53,16 @@ export function navigationCount(): number {
   return moves;
 }
 
-window.addEventListener('popstate', notify);
+window.addEventListener('popstate', () => {
+  const to = snapshot();
+  // The browser has moved already: a guard that holds the move gets the page's own address back while it asks.
+  if (leaveGuard?.(to, () => move(to, false))) {
+    window.history.pushState(null, '', shown);
+    return;
+  }
+  shown = to;
+  notify();
+});
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
@@ -47,12 +86,9 @@ export function useLocation(): Location {
 }
 
 export function navigate(to: string, options: { replace?: boolean } = {}): void {
-  if (options.replace) {
-    window.history.replaceState(null, '', to);
-  } else {
-    window.history.pushState(null, '', to);
-  }
-  notify();
+  const replace = options.replace ?? false;
+  if (leaveGuard?.(to, () => move(to, replace))) return;
+  move(to, replace);
 }
 
 /** A same-origin path to return to after sign-in; anything else (another origin, `//host`) becomes `/`. */

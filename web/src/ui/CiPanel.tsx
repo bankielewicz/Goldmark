@@ -45,6 +45,7 @@ import {
   type CiSummary,
   type CiType,
 } from './inventory';
+import { ChangedByName } from './who';
 
 const useStyles = makeStyles({
   drawer: { width: '480px', maxWidth: '100vw' },
@@ -394,7 +395,8 @@ export function CiPanel({
           {reviewed ? (
             <Notice intent="warning">
               <strong>
-                {who(reviewed)} saved changes at {formatUtcTime(reviewed.changedAt)} UTC.
+                <ChangedByName by={reviewed.changedBy} fallback="Someone else" /> saved changes at{' '}
+                {formatUtcTime(reviewed.changedAt)} UTC.
               </strong>{' '}
               The fields marked Changed now show their values, with yours beneath. Save keeps what the fields show.
             </Notice>
@@ -501,9 +503,13 @@ export function CiPanel({
           <DialogBody>
             <DialogTitle>This CI changed while you were editing</DialogTitle>
             <DialogContent id="ci-conflict-body">
-              {conflict
-                ? `${who(conflict.theirs)} saved changes to ${list(conflict.changed)} at ${formatUtcTime(conflict.theirs.changedAt)} UTC. Your edits are not saved yet.`
-                : null}
+              {conflict ? (
+                <>
+                  <ChangedByName by={conflict.theirs.changedBy} fallback="Someone else" /> saved changes to{' '}
+                  {list(conflict.changed)} at {formatUtcTime(conflict.theirs.changedAt)} UTC. Your edits are not saved
+                  yet.
+                </>
+              ) : null}
             </DialogContent>
             <DialogActions>
               <Button onClick={discardMine}>Discard mine</Button>
@@ -541,10 +547,6 @@ export function CiPanel({
       </Dialog>
     </>
   );
-}
-
-function who(theirs: CiDetail): string {
-  return theirs.changedBy?.displayName ?? 'Someone else';
 }
 
 function focusFirstError(errors: Record<string, string>) {

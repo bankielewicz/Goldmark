@@ -25,6 +25,13 @@ import {
   TableHeader,
   TableHeaderCell,
   TableRow,
+  Tag,
+  TagPicker,
+  TagPickerControl,
+  TagPickerGroup,
+  TagPickerInput,
+  TagPickerList,
+  TagPickerOption,
   Text,
   Toast,
   ToastBody,
@@ -45,6 +52,7 @@ import {
   DismissCircleRegular,
   FilterRegular,
   InfoRegular,
+  KeyRegular,
   LockClosedRegular,
 } from '@fluentui/react-icons';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -56,15 +64,19 @@ import { followLink, navigate, useLocation } from '../router';
 import { isAdmin, useSession } from '../session';
 import { useWide } from '../shell/AppShell';
 import { PageHeader } from '../shell/PageHeader';
+import { maskedToken, tokenOfActor } from '../tokens';
 import { comboboxExpandIcon } from '../ui/combobox';
 import { downloadBlob, ErrorBar } from '../ui/common';
 import { TypeIcon } from '../ui/inventory';
+import { TokenName } from '../ui/who';
 
 const useStyles = makeStyles({
   filters: { display: 'flex', gap: tokens.spacingHorizontalM, flexWrap: 'wrap', alignItems: 'flex-end' },
   time: { width: '160px', minWidth: '160px' },
   person: { width: '190px', minWidth: '190px' },
-  action: { width: '200px', minWidth: '200px' },
+  // Slice 8's boards: room for a token's Tag ("API token: owner sync") and a whole group ("API tokens (3 actions)").
+  actor: { width: '280px', minWidth: '280px' },
+  action: { width: '250px', minWidth: '250px' },
   ip: { width: '150px', fontFamily: tokens.fontFamilyMonospace },
   outcome: { width: '130px', minWidth: '130px' },
   custom: { width: '200px' },
@@ -110,6 +122,13 @@ const useStyles = makeStyles({
     color: tokens.colorNeutralForeground2,
   },
   detailActions: { display: 'flex', gap: tokens.spacingHorizontalL, alignItems: 'center', flexWrap: 'wrap' },
+  note: {
+    fontSize: tokens.fontSizeBase200,
+    lineHeight: tokens.lineHeightBase200,
+    color: tokens.colorNeutralForeground3,
+  },
+  tokenMono: { fontFamily: tokens.fontFamilyMonospace, whiteSpace: 'nowrap' },
+  scopes: { display: 'inline-flex', flexWrap: 'wrap', gap: tokens.spacingHorizontalXS },
   empty: {
     padding: tokens.spacingHorizontalXXL,
     display: 'flex',
@@ -173,6 +192,7 @@ interface Person {
 /**
  * Who acted, or what an entry is about: a person (one whose account was removed since is `removed`), or (slice 5) a
  * CI with its type, or a CI type, or (slice 5b) a relationship type; the last two with their `number` for the filter.
+ * Since slice 8 an API token, by its `name`: type `Token` as the actor, `ApiToken` as what an entry is about.
  */
 interface Party {
   type: string;
@@ -223,7 +243,7 @@ interface Filters {
   /** Custom range: `YYYY-MM-DDTHH:mm`, read as UTC. */
   from: string;
   to: string;
-  /** A person's id, `System` or `Anonymous`; empty for any actor. */
+  /** A person's id, `System`, `Anonymous` or (slice 8) an API token as `token:{id}`; empty for any actor. */
   actor: string;
   actions: string[];
   target: string;
@@ -330,7 +350,32 @@ function count(n: number, one: string, many: string): string {
   return `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
 }
 
-const actorTypes: Record<string, string> = { User: 'Person', System: 'System', Anonymous: 'Not signed in' };
+const actorTypes: Record<string, string> = {
+  User: 'Person',
+  System: 'System',
+  Anonymous: 'Not signed in',
+  Token: 'API token',
+};
+
+/** An API token as an entry names it: as the actor (`Token`) or as what the entry is about (`ApiToken`). */
+function isTokenParty(party: Party | null): boolean {
+  return party?.type === 'Token' || party?.type === 'ApiToken';
+}
+
+/** A token's name as the loaded entries give it, or null. */
+function tokenNameIn(entries: readonly Entry[], id: string): string | null {
+  return entries.flatMap((e) => [e.actor, e.target]).find((p) => isTokenParty(p) && p?.id === id)?.name ?? null;
+}
+
+/** "API token used" is about the token itself, which the Actor column names already (the slice 8 boards: "—"). */
+function aboutItself(entry: Entry): boolean {
+  return entry.actor.type === 'Token' && entry.target?.type === 'ApiToken' && entry.target.id === entry.actor.id;
+}
+
+/** The actor filter's token in words: "API token: owner sync", or "API token" while its name isn't known here. */
+function tokenFilterText(name: string | null): string {
+  return name ? `API token: ${name}` : 'API token';
+}
 
 /** An attribute's kind in the words of the CI form (slice 5). */
 const kinds: Record<string, string> = {
@@ -347,6 +392,7 @@ function personText(party: Party): string {
   if (party.type === 'CiType') return `${party.name ?? 'A type'} · CI type`;
   if (party.type === 'RelationshipType') return `${party.name ?? 'A relationship type'} · Relationship type`;
   if (party.type === 'Relationship') return `${party.name ?? 'A relationship'} (Relationship)`;
+  if (isTokenParty(party)) return `${party.name ?? 'An API token'} (API token)`;
   if (party.displayName && party.userName) return `${party.displayName} · ${party.userName}`;
   if (party.removed) return party.userName ? `${party.userName} (account removed)` : 'Removed account';
   return '';
@@ -397,8 +443,19 @@ function targetName(target: string, people: Person[], entries: readonly Entry[] 
 
 /** The picker option for what a filter names when the people list doesn't have it (a removed account, a CI, a type). */
 function unlistedPerson(id: string, people: Person[], entries: readonly Entry[]): { key: string; text: string }[] {
-  if (!id || Object.hasOwn(actorTypes, id) || people.some((p) => p.id === id)) return [];
+  // An API token as the actor shows as its Tag (slice 8), not as an option.
+  if (!id || Object.hasOwn(actorTypes, id) || tokenOfActor(id) || people.some((p) => p.id === id)) return [];
   return [{ key: id, text: targetName(id, people, entries) }];
+}
+
+/** The Action filter in words: one action's label, a whole group as "API tokens (3 actions)" (slice 8), or a count. */
+function actionsText(actions: string[], catalog: Catalog | null, groups: [string, CatalogAction[]][]): string {
+  if (actions.length === 0) return '';
+  if (actions.length === 1) return catalog?.actions.find((a) => a.code === actions[0])?.label ?? '1 action';
+  const group = groups.find(
+    ([, members]) => members.length === actions.length && members.every((a) => actions.includes(a.code)),
+  );
+  return group ? `${group[0]} (${actions.length} actions)` : `${actions.length} actions`;
 }
 
 /** The filters in words, for the export dialog: "Last 7 days · Outcome: Failed". */
@@ -414,8 +471,15 @@ function describeFilters(
       : presets[filters.range].label,
   ];
   if (filters.actor) {
+    const token = tokenOfActor(filters.actor);
     parts.push(
-      `Actor: ${Object.hasOwn(actorTypes, filters.actor) ? actorTypes[filters.actor] : peopleName(filters.actor, people, entries)}`,
+      `Actor: ${
+        token
+          ? tokenFilterText(tokenNameIn(entries, token))
+          : Object.hasOwn(actorTypes, filters.actor)
+            ? actorTypes[filters.actor]
+            : peopleName(filters.actor, people, entries)
+      }`,
     );
   }
   if (filters.actions.length > 0) {
@@ -502,7 +566,11 @@ function describeRecordedFilters(value: unknown, catalog: Catalog | null, people
   const parts: string[] = [];
   if (typeof f.from === 'string') parts.push(`From ${formatUtc(f.from)} UTC`);
   if (typeof f.to === 'string') parts.push(`to ${formatUtc(f.to)} UTC`);
-  if (typeof f.actor === 'string') parts.push(`Actor: ${actorTypes[f.actor] ?? peopleName(f.actor, people)}`);
+  if (typeof f.actor === 'string') {
+    parts.push(
+      `Actor: ${tokenOfActor(f.actor) ? 'an API token' : (actorTypes[f.actor] ?? peopleName(f.actor, people))}`,
+    );
+  }
   if (Array.isArray(f.actions)) {
     parts.push(
       `Action: ${strings(f.actions)
@@ -536,11 +604,11 @@ function describeGraphFilters(value: unknown): string {
 }
 
 /** An entry's own details in words, never raw JSON; an unknown detail shows as its name and value. */
-function describeDetails(entry: Entry, catalog: Catalog | null, people: Person[]): [string, string][] {
+function describeDetails(entry: Entry, catalog: Catalog | null, people: Person[]): [string, ReactNode][] {
   const details = entry.details ?? {};
   const shown = new Set(['userName']);
-  const rows: [string, string][] = [];
-  const add = (key: string, label: string, value: string) => {
+  const rows: [string, ReactNode][] = [];
+  const add = (key: string, label: string, value: ReactNode) => {
     shown.add(key);
     rows.push([label, value]);
   };
@@ -656,6 +724,15 @@ function describeDetails(entry: Entry, catalog: Catalog | null, people: Person[]
       add('filters', 'Graph', describeGraphFilters(details.filters));
       add('relationships', 'Relationships exported', text(details.relationships));
       break;
+    // Slice 8 (DEC-048): "Affected" names the token; it shows by its last four characters, never its secret.
+    case 'token.created':
+    case 'token.revoked':
+    case 'token.used':
+      shown.add('name');
+      if (typeof details.lastFour === 'string') add('lastFour', 'Token', <MaskedToken lastFour={details.lastFour} />);
+      if (Array.isArray(details.scopes)) add('scopes', 'Scopes', <ScopeBadges scopes={strings(details.scopes)} />);
+      if (details.expiresAt !== undefined) add('expiresAt', 'Expires', utc(details.expiresAt));
+      break;
     default:
       break;
   }
@@ -735,7 +812,8 @@ type ExportState =
 /**
  * Screen 16, the audit log (US-07, NFR-LOG-3, DEC-041), for Admins and Auditors: who did what, when
  * and from where. Read-only; an export is recorded in the log itself. Built on the approved boards
- * (`docs/design/screens/slice-4/`).
+ * (`docs/design/screens/slice-4/`); slice 8 adds an API token as who (`docs/design/screens/slice-8/`): the actor type
+ * "API token", the filter `actor=token:{id}` shown as a Tag, and the group "API tokens".
  */
 export function AuditPage() {
   const styles = useStyles();
@@ -767,9 +845,42 @@ export function AuditPage() {
   const listRequest = useRef(0);
   // Cancels the export in progress (its Cancel stays available, as on the board).
   const exportAbort = useRef<AbortController | null>(null);
+  // The Actor field is a Tag picker while it holds a token and a Combobox otherwise: after a change from one to the
+  // other, the new field takes the focus the old one had.
+  const actorBox = useRef<HTMLDivElement>(null);
+  const [focusActor, setFocusActor] = useState(false);
+  // Token names an Admin can read (`GET /api/v1/tokens`), for a token filter no loaded entry names.
+  const [tokenNames, setTokenNames] = useState<Record<string, string>>({});
   const problem = rangeProblem(filters);
 
   const apply = (next: Filters) => navigate(`/audit${pageQuery(next)}`, { replace: true });
+
+  const actorToken = tokenOfActor(filters.actor);
+  const namedByEntries = actorToken && page ? tokenNameIn(page.entries, actorToken) : null;
+  useEffect(() => {
+    if (!actorToken || !admin || !page || namedByEntries || Object.hasOwn(tokenNames, actorToken)) return undefined;
+    let cancelled = false;
+    api<{ tokens: { id: string; name: string }[] }>('GET', '/api/v1/tokens')
+      .then(({ data }) => {
+        if (!cancelled) setTokenNames(Object.fromEntries(data.tokens.map((t) => [t.id, t.name])));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [actorToken, admin, page, namedByEntries, tokenNames]);
+  const actorTokenName = actorToken ? (namedByEntries ?? tokenNames[actorToken] ?? null) : null;
+
+  useEffect(() => {
+    if (!focusActor) return;
+    actorBox.current?.querySelector('input')?.focus();
+    setFocusActor(false);
+  }, [focusActor, filters.actor]);
+
+  const applyActor = (actor: string) => {
+    if (Boolean(tokenOfActor(actor)) !== Boolean(actorToken)) setFocusActor(true);
+    apply({ ...filters, actor });
+  };
 
   // The action labels, the retention period and the people for the filters: loaded once.
   const loadReference = useCallback(async () => {
@@ -1046,10 +1157,16 @@ export function AuditPage() {
                         {actorTypes[entry.actor.type] ?? entry.actor.type}
                       </Badge>
                       {entry.actor.type === 'User' ? <PartyName party={entry.actor} /> : null}
+                      {/* A token as who: the type badge leads, as "Person" does, then the key and the name (Notes item 8). */}
+                      {entry.actor.type === 'Token' ? (
+                        <TokenName name={entry.actor.name ?? null} badge={false} plain />
+                      ) : null}
                     </span>
                   </TableCell>
                   <TableCell>{entry.label}</TableCell>
-                  <TableCell>{entry.target ? <PartyName party={entry.target} /> : <None />}</TableCell>
+                  <TableCell>
+                    {entry.target && !aboutItself(entry) ? <PartyName party={entry.target} /> : <None />}
+                  </TableCell>
                   {wide ? <TableCell className={styles.mono}>{entry.ip ?? <None />}</TableCell> : null}
                   <TableCell>
                     <OutcomeBadge outcome={entry.outcome} />
@@ -1147,26 +1264,32 @@ export function AuditPage() {
           </>
         ) : null}
         <Field label="Actor">
-          <PersonPicker
-            className={styles.person}
-            placeholder="Any actor"
-            options={actorOptions}
-            value={filters.actor}
-            onSelect={(actor) => apply({ ...filters, actor })}
-          />
+          <div ref={actorBox}>
+            {actorToken ? (
+              <TokenActorPicker
+                className={styles.actor}
+                text={tokenFilterText(actorTokenName)}
+                value={filters.actor}
+                options={actorOptions}
+                onSelect={applyActor}
+              />
+            ) : (
+              <PersonPicker
+                className={styles.actor}
+                placeholder="Any actor"
+                options={actorOptions}
+                value={filters.actor}
+                onSelect={applyActor}
+              />
+            )}
+          </div>
         </Field>
         <Field label="Action">
           <Dropdown
             className={styles.action}
             multiselect
             placeholder="All actions"
-            value={
-              filters.actions.length === 0
-                ? ''
-                : filters.actions.length === 1
-                  ? (catalog?.actions.find((a) => a.code === filters.actions[0])?.label ?? '1 action')
-                  : `${filters.actions.length} actions`
-            }
+            value={actionsText(filters.actions, catalog, groups)}
             selectedOptions={filters.actions}
             onOptionSelect={(_, data) => apply({ ...filters, actions: data.selectedOptions })}
           >
@@ -1307,6 +1430,14 @@ function PartyName({ party }: { party: Party }) {
       </span>
     );
   }
+  if (party.type === 'ApiToken') {
+    return (
+      <span className={styles.party}>
+        <TokenName name={party.name ?? null} badge={false} plain />
+        <span className={styles.none}>· API token</span>
+      </span>
+    );
+  }
   if (party.displayName && party.userName) {
     return (
       <span>
@@ -1323,7 +1454,28 @@ function PartyName({ party }: { party: Party }) {
   );
 }
 
-function OutcomeBadge({ outcome }: { outcome: Outcome }) {
+/** A token by its last four characters: "sxt_…a71d" (DEC-048). */
+function MaskedToken({ lastFour }: { lastFour: string }) {
+  const styles = useStyles();
+  return <span className={styles.tokenMono}>{maskedToken(lastFour)}</span>;
+}
+
+/** A token's scopes as the Badges board has them: subtle, in monospace. */
+function ScopeBadges({ scopes }: { scopes: string[] }) {
+  const styles = useStyles();
+  return (
+    <span className={styles.scopes}>
+      {scopes.map((scope) => (
+        <Badge key={scope} appearance="tint" color="subtle" className={styles.tokenMono}>
+          {scope}
+        </Badge>
+      ))}
+    </span>
+  );
+}
+
+/** An entry's outcome, icon and word; screen 18's usage panel shows it too. */
+export function OutcomeBadge({ outcome }: { outcome: Outcome }) {
   switch (outcome) {
     case 'Failed':
       return (
@@ -1360,15 +1512,19 @@ function EntryDetails({
   onShowAll: (id: string) => void;
 }) {
   const styles = useStyles();
-  const target = entry.target;
+  const target = aboutItself(entry) ? null : entry.target;
   const fields: [string, ReactNode][] = [
     ['Entry number', String(entry.id)],
     ['Time (UTC)', `${formatUtcSeconds(entry.at)} UTC · local ${formatLocalSeconds(entry.at)}`],
     [
       'Actor',
-      [actorTypes[entry.actor.type] ?? entry.actor.type, entry.actor.type === 'User' ? personText(entry.actor) : '']
-        .filter(Boolean)
-        .join(' · '),
+      entry.actor.type === 'Token' ? (
+        <TokenName name={entry.actor.name ?? null} />
+      ) : (
+        [actorTypes[entry.actor.type] ?? entry.actor.type, entry.actor.type === 'User' ? personText(entry.actor) : '']
+          .filter(Boolean)
+          .join(' · ')
+      ),
     ],
     [
       'Action',
@@ -1453,6 +1609,21 @@ function EntryDetails({
           </Button>
         </div>
       ) : null}
+      {target?.type === 'ApiToken' && target.id ? (
+        <div className={styles.detailActions}>
+          {admin ? (
+            <Link
+              href={`/api-tokens?token=${encodeURIComponent(target.id)}`}
+              onClick={(event) => followLink(event, `/api-tokens?token=${encodeURIComponent(target.id ?? '')}`)}
+            >
+              Show {target.name ?? 'this token'} in API tokens
+            </Link>
+          ) : null}
+          {entry.action === 'token.created' ? (
+            <span className={styles.note}>The secret itself is never recorded.</span>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -1502,6 +1673,53 @@ function PersonPicker({
         </Option>
       ))}
     </Combobox>
+  );
+}
+
+/**
+ * The Actor filter while it holds an API token (slice 8; the Notes board: "TagPicker (Actor) with a dismissible Tag"):
+ * the token as a Tag with the key, "API token: owner sync"; removing the Tag clears the filter, and choosing from the
+ * list (people, System, Not signed in) replaces it.
+ */
+function TokenActorPicker({
+  className,
+  text,
+  value,
+  options,
+  onSelect,
+}: {
+  className: string;
+  text: string;
+  value: string;
+  options: { key: string; text: string }[];
+  onSelect: (key: string) => void;
+}) {
+  const [typed, setTyped] = useState('');
+  const shown = options.filter((o) => o.text.toLowerCase().includes(typed.trim().toLowerCase()));
+  return (
+    <TagPicker
+      selectedOptions={[value]}
+      onOptionSelect={(_, data) => {
+        setTyped('');
+        onSelect(data.value === value ? '' : data.value);
+      }}
+    >
+      <TagPickerControl className={className}>
+        <TagPickerGroup aria-label="Chosen actor">
+          <Tag value={value} shape="rounded" media={<KeyRegular aria-hidden />}>
+            {text}
+          </Tag>
+        </TagPickerGroup>
+        <TagPickerInput value={typed} onChange={(event) => setTyped(event.target.value)} />
+      </TagPickerControl>
+      <TagPickerList>
+        {shown.map((o) => (
+          <TagPickerOption key={o.key} value={o.key} text={o.text}>
+            {o.text}
+          </TagPickerOption>
+        ))}
+      </TagPickerList>
+    </TagPicker>
   );
 }
 
