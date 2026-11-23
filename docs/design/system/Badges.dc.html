@@ -12,7 +12,7 @@
 body{margin:0}
 </style>
 </helmet>
-<div style="width: 1440px; height: 1100px; box-sizing: border-box; padding: 40px 56px; background: #fafafa; color: #242424; font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, 'Helvetica Neue', sans-serif; display: flex; flex-direction: column; gap: 20px">
+<div style="width: 1440px; height: 1300px; box-sizing: border-box; padding: 40px 56px; background: #fafafa; color: #242424; font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, 'Helvetica Neue', sans-serif; display: flex; flex-direction: column; gap: 20px">
   <div style="display: flex; flex-direction: column; gap: 6px">
     <div style="font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: #616161">Goldmark design system · Pattern</div>
     <h1 style="margin: 0; font-size: 28px; line-height: 36px; font-weight: 600">Badge vocabulary</h1>
@@ -53,7 +53,7 @@ body{margin:0}
   </table>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1220}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1420}}'>
 class Component extends DCLogic {
   renderVals() {
     const LIGHT = '--bg1:#ffffff;--fg1:#242424;--fg3:#616161;--st2:#e0e0e0;--rdfg:#bc2f32;--rdbg:#fdf6f6;--rdbd:#f1bbbc;--orfg:#c43501;--orbg:#fdf6f3;--orbd:#f4bfab;--gnfg:#0e700e;--gnbg:#f1faf1;--gnbd:#9fd89f;--infg:#616161;--inbg:#f0f0f0;--inbd:#e0e0e0;--sbfg:#616161;--sbbg:#ffffff;--sbbd:#e0e0e0;--brfg:#7d5200;--brbg:#fcefd8;--brbd:#f3d08f;';
@@ -65,10 +65,13 @@ class Component extends DCLogic {
       ok: 'M8 1.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zM5 8.2l2 2 4-4.4',
       clock: 'M8 1.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zM8 4.5V8l2.5 1.5',
       question: 'M8 1.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zM6.2 6.2a1.9 1.9 0 1 1 2.6 1.8c-.6.3-.8.6-.8 1.2M8 11.4v.1',
-      lock: 'M4.5 7.5h7v6h-7zM5.5 7.5V5.5a2.5 2.5 0 0 1 5 0v2'
+      lock: 'M4.5 7.5h7v6h-7zM5.5 7.5V5.5a2.5 2.5 0 0 1 5 0v2',
+      prohibited: 'M8 1.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zM3.4 12.6l9.2-9.2'
     };
     const props = { rd: 'danger', or: 'severe', gn: 'success', in: 'informative', sb: 'subtle', br: 'brand' };
     const b = (text, k, icon) => ({ text, style: css(k), hasIcon: !!icon, icon: icon ? I[icon] : '', prop: props[k] });
+    // A token's scopes (slice 8): subtle, with monospace text.
+    const mono = (text) => Object.assign(b(text, 'sb'), { style: css('sb') + "; font-family: Consolas, 'Courier New', monospace" });
     const groups = [
       { label: 'Impact status (always with icon)', badges: [b('Down', 'rd', 'down'), b('Degraded', 'or', 'warn'), b('Healthy', 'gn', 'ok'), b('Not seen', 'in', 'clock'), b('Unknown', 'in', 'question')] },
       { label: 'Lifecycle', badges: [b('Planned', 'in'), b('Active', 'gn'), b('Retiring', 'or'), b('Retired', 'sb')] },
@@ -76,7 +79,10 @@ class Component extends DCLogic {
       { label: 'Role', badges: [b('Admin', 'sb'), b('Editor', 'sb'), b('Viewer', 'sb'), b('Auditor', 'sb'), b('Collector', 'sb')] },
       { label: 'Two-factor authentication', badges: [b('Enrolled', 'gn', 'ok'), b('Not enrolled', 'in')] },
       { label: 'Account state', badges: [b('Active', 'gn'), b('Locked', 'or', 'lock'), b('Disabled', 'in'), b('Pending first sign-in', 'in')] },
-      { label: 'History and past views (slice 7)', badges: [b('Added', 'sb'), b('Removed', 'sb'), b('Changed', 'sb'), b('Attribute deleted', 'sb'), b('Deleted since', 'sb'), b('Ended since', 'sb'), b('Shown above', 'sb')] }
+      { label: 'History and past views (slice 7)', badges: [b('Added', 'sb'), b('Removed', 'sb'), b('Changed', 'sb'), b('Attribute deleted', 'sb'), b('Deleted since', 'sb'), b('Ended since', 'sb'), b('Shown above', 'sb')] },
+      { label: 'API tokens (slice 8; status always with icon)', badges: [b('Active', 'gn', 'ok'), b('Expired', 'in', 'clock'), b('Revoked', 'in', 'prohibited'), b('Expires in 9 days', 'or', 'warn')] },
+      { label: 'API token scopes (slice 8; one per scope, they wrap)', badges: [mono('cis:read'), mono('cis:write'), mono('relationships:read'), mono('relationships:write')] },
+      { label: 'Actor type (audit log; slice 8 adds API token)', badges: [b('Person', 'sb'), b('System', 'sb'), b('Not signed in', 'sb'), b('API token', 'sb')] }
     ];
     return {
       groups,

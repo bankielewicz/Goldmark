@@ -173,9 +173,13 @@ class Component extends DCLogic {
       { label: 'Integration', items: [['Sources & collectors', 'sources'], ['CSV import', 'csv'], ['API tokens', 'tokens'], ['Webhooks', 'webhooks'], ['Apps & integrations', 'apps', null, true]] },
       { label: 'Administration', items: [['Types & attributes', 'types'], ['Users & roles', 'users', 'selected'], ['Audit log', 'audit', 'focus'], ['Settings', 'settings', null, true]] }
     ];
+    // The screens built so far, as an Admin sees them (slice 8): Integration sits between Inventory and Administration,
+    // for Admins only, and holds API tokens alone until the other Integration screens are built.
     const sparseGroups = [
       { label: 'Overview', items: [['Dashboard', 'dashboard']] },
-      { label: 'Administration', items: [['Users & roles', 'users', 'selected']] }
+      { label: 'Inventory', items: [['Search', 'search'], ['Graph explorer', 'graph']] },
+      { label: 'Integration', items: [['API tokens', 'tokens']] },
+      { label: 'Administration', items: [['Types & attributes', 'types'], ['Users & roles', 'users', 'selected'], ['Audit log', 'audit']] }
     ];
     const rail = collapsed;
     const build = (groups, showLabels) => groups.map((g) => ({
@@ -202,10 +206,10 @@ class Component extends DCLogic {
     const groups = build(sparse ? sparseGroups : full, !rail);
     const navWidth = rail ? 48 : 260;
     const notes = [];
-    if (!rail && !sparse) notes.push('States shown: Search = hover, Users & roles = selected, Audit log = keyboard focus.');
+    if (!rail && !sparse) notes.push('States shown: Search = hover, Users & roles = selected, Audit log = keyboard focus. Integration shows for Admins only.');
     if (rail && !overlay) notes.push('Below 1100 px the nav is an icon rail; each icon has its label as tooltip and accessible name.');
     if (overlay) notes.push('The menu button opens the full nav as an overlay drawer over a scrim; focus is trapped in it, Esc closes it.');
-    if (sparse) notes.push('Slice 3 shows only the screens that exist. Skip-to-content link shown in its focused state.');
+    if (sparse) notes.push('Only the screens that exist show, here as an Admin sees them (slice 8): Integration, for Admins only, holds API tokens alone (the key) until its other screens are built. Skip-to-content link shown in its focused state.');
     return {
       // The As-of control (slice 7, DEC-047 item 10): the full label on a wide bar, "Now" on the rail.
       asLabel: width >= 1100 ? 'As of: Now' : 'Now',
