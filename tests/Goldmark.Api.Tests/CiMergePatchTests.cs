@@ -41,12 +41,34 @@ public sealed class CiMergePatchTests
     }
 
     [Fact]
-    public void Attributes_merge_one_by_one_a_value_replacing_null_clearing_and_one_not_named_staying()
+    public void Attributes_merge_one_by_one_a_value_replacing_null_kept_for_the_check_and_one_not_named_staying()
     {
         var (_, attributes, errors) = Apply("""{"attributes":{"backupTier":"Silver","monitored":null,"patchWindowStarts":"2026-11-07"}}""");
 
-        Assert.Equal("""{"costCentre":"CC-4410","vcpusReserved":8,"backupTier":"Silver","patchWindowStarts":"2026-11-07"}""", attributes.GetRawText());
+        Assert.Equal("""{"costCentre":"CC-4410","vcpusReserved":8,"monitored":null,"backupTier":"Silver","patchWindowStarts":"2026-11-07"}""", attributes.GetRawText());
         Assert.Empty(errors);
+    }
+
+    [Fact]
+    public void The_check_clears_a_defined_attribute_given_null_and_refuses_null_for_a_name_the_type_does_not_have()
+    {
+        var (_, attributes, _) = Apply("""{"attributes":{"monitored":null,"backupTeir":null,"BackupTier":null}}""");
+
+        var check = AttributeValues.Check(VirtualMachine, attributes);
+
+        Assert.Equal("""{"costCentre":"CC-4410","vcpusReserved":8,"backupTier":"Gold"}""", check.Values.ToJsonString());
+        Assert.Equal(["attributes.BackupTier", "attributes.backupTeir"], check.Errors.Keys.Order(StringComparer.Ordinal));
+        Assert.All(check.Errors.Values, codes => Assert.Equal(["UnknownAttribute"], codes));
+    }
+
+    [Fact]
+    public void The_check_refuses_null_for_a_required_attribute_as_Required()
+    {
+        var check = AttributeValues.Check(VirtualMachine, Apply("""{"attributes":{"costCentre":null}}""").Attributes);
+
+        Assert.Equal("""{"vcpusReserved":8,"monitored":true,"backupTier":"Gold"}""", check.Values.ToJsonString());
+        Assert.Equal(["attributes.costCentre"], check.Errors.Keys);
+        Assert.Equal(["Required"], check.Errors["attributes.costCentre"]);
     }
 
     [Fact]
@@ -114,6 +136,15 @@ public sealed class CiMergePatchTests
 
         Assert.Equal(Stored, stored.ToJsonString());
     }
+
+    private static readonly CiTypeInfo VirtualMachine = new(8, "VirtualMachine", "Compute", "virtual-machine", true,
+    [
+        new(1, "costCentre", "Cost centre", AttributeDataTypes.String, true, null, null, false),
+        new(2, "vcpusReserved", "vCPUs reserved", AttributeDataTypes.Number, false, null, null, false),
+        new(3, "monitored", "Monitored", AttributeDataTypes.Bool, false, null, null, false),
+        new(4, "patchWindowStarts", "Patch window starts", AttributeDataTypes.Date, false, null, null, false),
+        new(5, "backupTier", "Backup tier", AttributeDataTypes.Enum, false, ["Gold", "Silver", "Bronze"], null, false),
+    ]);
 
     private static (string? Name, JsonElement Attributes, Dictionary<string, string[]> Errors) Apply(string patch)
     {

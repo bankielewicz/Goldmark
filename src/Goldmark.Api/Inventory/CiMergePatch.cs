@@ -9,8 +9,10 @@ namespace Goldmark.Api.Inventory;
 /// empty name is). <c>attributes</c>: an object merges by attribute, a value replacing the attribute's, <c>null</c>
 /// clearing it, and an attribute not named keeping its value; <c>null</c> clears them all. Any other member is refused
 /// (<c>UnknownField</c>), since a misspelt one would otherwise change nothing without a word. The merged values are then
-/// checked as PUT's are (<see cref="AttributeValues.Check"/>), an attribute the type doesn't have included. The two
-/// members' names match in any case, as the API's JSON binding matches PUT's; attribute names match exactly.
+/// checked as PUT's are (<see cref="AttributeValues.Check"/>), an attribute the type doesn't have included: a <c>null</c>
+/// stays in them for that check, which clears a defined attribute and refuses a name the type doesn't have
+/// (<c>UnknownAttribute</c>) with <c>null</c> as with a value. The two members' names match in any case, as the API's JSON
+/// binding matches PUT's; attribute names match exactly.
 /// </summary>
 internal static class CiMergePatch
 {
@@ -50,14 +52,7 @@ internal static class CiMergePatch
                     case JsonValueKind.Object:
                         foreach (var attribute in member.Value.EnumerateObject())
                         {
-                            if (attribute.Value.ValueKind == JsonValueKind.Null)
-                            {
-                                values.Remove(attribute.Name);
-                            }
-                            else
-                            {
-                                values[attribute.Name] = JsonNode.Parse(attribute.Value.GetRawText());
-                            }
+                            values[attribute.Name] = attribute.Value.ValueKind == JsonValueKind.Null ? null : JsonNode.Parse(attribute.Value.GetRawText());
                         }
 
                         break;

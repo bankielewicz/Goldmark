@@ -442,6 +442,8 @@ public sealed class CiApiTests(SqlServerFixture sql)
         Assert.True(merged.Status == HttpStatusCode.OK, merged.ToString());
         Assert.Equal("""{"costCentre":"CC-4410","vcpusReserved":"8","patchWindowStarts":"2026-11-07","backupTier":"Silver"}""",
             merged.Body.GetProperty("attributes").GetRawText());
+        Assert.Equal("""{"costCentre":"CC-4410","vcpusReserved":8,"patchWindowStarts":"2026-11-07","backupTier":"Silver"}""",
+            await scenario.Sql.AdminScalarAsync<string>(scenario.Installation.Database, $"SELECT CAST(Attributes AS nvarchar(max)) FROM cmdb.Ci WHERE Id = '{id}';"));
         Assert.Equal(
         [
             $"{id}|User|{editorPerson.Id:D}|{{\"type\":\"VirtualMachine\",\"name\":\"app-erp-db02\",\"fields\":[\"Name\"]}}",
@@ -452,16 +454,21 @@ public sealed class CiApiTests(SqlServerFixture sql)
         var same = AuthScenario.Ok(await editor.PatchAsync(path, "{}", merged.ETag));
         Assert.Equal(merged.ETag, same.ETag);
 
+        // Clearing an attribute the type doesn't have, or a defined one in the wrong case, is refused rather than changing nothing.
+        Assert.Equal(new Dictionary<string, string> { ["attributes.backupTeir"] = "UnknownAttribute" }, Errors(await editor.PatchAsync(path, """{"attributes":{"backupTeir":null}}""", same.ETag)));
+        Assert.Equal(new Dictionary<string, string> { ["attributes.BackupTier"] = "UnknownAttribute" }, Errors(await editor.PatchAsync(path, """{"attributes":{"BackupTier":null}}""", same.ETag)));
+
         // Every field's errors at once, as PUT's: the name can't be cleared, a member or an attribute that doesn't exist is
-        // refused, the merged values are checked against the type, and null clears every value, a required one too.
+        // refused (with null too), the merged values are checked against the type, and null clears every value, a required one too.
         Assert.Equal(new Dictionary<string, string>
         {
             ["name"] = "Required",
             ["nmae"] = "UnknownField",
             ["attributes.owner"] = "UnknownAttribute",
+            ["attributes.misspelt"] = "UnknownAttribute",
             ["attributes.costCentre"] = "Required",
             ["attributes.backupTier"] = "InvalidChoice",
-        }, Errors(await editor.PatchAsync(path, """{"name":null,"nmae":"x","attributes":{"owner":"Pat","costCentre":null,"backupTier":"Platinum"}}""", same.ETag)));
+        }, Errors(await editor.PatchAsync(path, """{"name":null,"nmae":"x","attributes":{"owner":"Pat","misspelt":null,"costCentre":null,"backupTier":"Platinum"}}""", same.ETag)));
         Assert.Equal(new Dictionary<string, string> { ["attributes"] = "InvalidAttributes" }, Errors(await editor.PatchAsync(path, """{"attributes":"Silver"}""", same.ETag)));
         Assert.Equal(new Dictionary<string, string> { ["attributes.costCentre"] = "Required" }, Errors(await editor.PatchAsync(path, """{"attributes":null}""", same.ETag)));
         Assert.Equal(2, (await scenario.AuditAsync("ci.changed")).Count);
