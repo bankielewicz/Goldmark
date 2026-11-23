@@ -2721,7 +2721,7 @@ smoke test, with a rotation check added, passes (Playwright 10/10).
   Deprecation/Sunset, `docs/integration/api-stability.md`; `/api/v1/health` decision; the CI partial save, PATCH
   (#48, DEC-044 item 11)", done when "US-06/54; US-50 infrastructure …; CI fails on an unreviewed breaking OpenAPI
   diff; #48 closed" (screen 18). Issue #35 (strict ISO 8601 times in the audit API) belongs here too (DEC-041 item 7,
-  DEC-044 item 5). Items 1 to 7 are the owner's (2026-11-22, AskQuestion, each with the options as asked); the rest
+  DEC-044 item 5). Items 1 to 8 are the owner's (2026-11-22, AskQuestion, each with the options as asked); the rest
   were settled without asking, each with its reason, and are the owner's to change in review.
 - **1. The OpenAPI document is built from the endpoints** (owner: "A. Microsoft's OpenAPI package
   (Microsoft.AspNetCore.OpenApi 10.0.15, MIT) builds it from the endpoints; a test renders it and fails when it
@@ -2757,6 +2757,14 @@ smoke test, with a rotation check added, passes (Playwright 10/10).
   as drawn (Recommended)"; rejected: B, the "API token" badge after the name in the audit log's Actor column too;
   C, changes). Canvas https://claude.ai/artifact/QYtrozdmDDxRUzxaWjmgNE, 47 boards; the handoff was
   `tmp/screen-handoff-slice8.md` (rule 3); the boards and their notes are in `docs/design/screens/slice-8/`.
+- **8. A token dies with its creator's account or Admin role** (owner: "B. Revoke them automatically: disabling
+  the account, or taking away its Admin role, revokes every token it created in the same step, each audited as
+  \"API token revoked\"; a script set up by someone who left stops at once and needs a new token (Recommended)").
+  The revocations are in the transaction of the change to the account, each audited with its reason
+  (`creator-disabled`, `creator-not-admin`) and with the person who made the change as actor. Creating a token
+  reads its creator's account and roles under locks held to the commit, so a disable or a role change made at the
+  same moment either commits first (the creation is refused, 403) or waits and then revokes the new token too.
+  Rejected: A, keep the tokens working; C, keep them working but marked on screen 18.
 - **Settled without asking, open to veto:**
   - *A token request needs no anti-forgery token.* NFR-SEC-2 asks for it on cookie-authenticated changes; a
     browser never sends an `Authorization` header across sites by itself, so a request that presents a bearer
@@ -2778,3 +2786,19 @@ smoke test, with a rotation check added, passes (Playwright 10/10).
     (`2026-10-20T08:00:00+02:00` stays valid); anything else is 400 `InvalidTime`, as `asOf` (DEC-047 item 2).
   - *Deprecation and Sunset* (US-54, RFC 9745 and RFC 8594) are endpoint metadata that adds both headers and marks
     the operation deprecated in the document; no v1 endpoint is deprecated yet.
+  - *A token is presented only as `Authorization: Bearer`*, as US-06 says. A request with another scheme in that
+    header (a proxy's Basic or Negotiate) is not a token request and keeps using its session. A wrong, expired or
+    revoked token is 401 with `WWW-Authenticate: Bearer error="invalid_token"`; a token without the endpoint's
+    scope is 403 with `error="insufficient_scope"`.
+  - *The middleware order is now routing, authentication, rate limiter, authorization* (DEC-040 named the limiter
+    before authentication): the per-token limit counts requests by the token that authenticated them, so it must
+    run after authentication. The sign-in limits count by client address and are unchanged.
+  - *Every 429 is Problem Details* with code `rate-limited` and `Retry-After` in seconds, the sign-in limits'
+    too, whose 429 had an empty body: one answer for scripts and the web app. The per-token limit is the setting
+    `Goldmark:Api:TokenRequestsPerMinute` (600 by default, 1 to 100,000).
+  - *Screen 18's "last 20 actions" of a token* reads the audit log by actor: index `IX_AuditLog_Actor` (actor
+    type, actor ID, newest first) in migration 0010, and the actor filter compares `ActorId` as text so the
+    index is sought rather than scanned.
+  - *PATCH refuses a member it doesn't know* (400 with `UnknownField` for that member) rather than ignoring it,
+    since a misspelt field would otherwise change nothing without a word; a body sent as anything but
+    `application/merge-patch+json` is 415 `unsupported-media-type` with `Accept-Patch`.
