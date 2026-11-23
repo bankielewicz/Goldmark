@@ -220,6 +220,13 @@ public sealed class ApiTokenTests(SqlServerFixture sql)
         Assert.True(export.Status == HttpStatusCode.OK, export.ToString());
         Assert.Contains(",API token,owner sync (API token),CI changed,ci.changed,app-erp-db02 (VirtualMachine),", export.Text, StringComparison.Ordinal);
         Assert.Contains($"\"actor\":\"token:{syncId:D}\"", await LastAsync(scenario, "audit.exported"), StringComparison.Ordinal);
+
+        // Its usage (screen 18's "View usage") gives a CI's type with the CI an action was about, for the type's icon.
+        var targets = AuthScenario.Ok(await admin.GetAsync($"/api/v1/tokens/{syncId}/usage")).Body.GetProperty("entries").EnumerateArray()
+            .Select(e => e.GetProperty("target")).ToList();
+        (string Type, string? CiType)[] kinds = [("Ci", "Server"), ("Ci", "Server"), ("Ci", "Server"), ("Ci", "VirtualMachine"), ("ApiToken", null)];
+        Assert.Equal(kinds, targets.Select(t => (t.Value("type"), (string?)t.Value("ciType"))));
+        Assert.Equal((vm, "app-erp-db02"), (targets[3].Value("id"), targets[3].Value("name")));
     }
 
     [Fact]

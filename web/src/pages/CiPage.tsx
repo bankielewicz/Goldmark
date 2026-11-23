@@ -29,6 +29,7 @@ import {
   Toaster,
   Tooltip,
   makeStyles,
+  mergeClasses,
   tokens,
   useId,
   useToastController,
@@ -74,14 +75,14 @@ import {
 import { ChangedByName, isToken, TokenName } from '../ui/who';
 
 const useStyles = makeStyles({
-  // "Changed 2 h ago by": a token as who follows it with the key, its name and "API token" (slice 8 boards).
-  changed: {
+  changed: { color: tokens.colorNeutralForeground3 },
+  // "Changed 2 h ago by" a token: the key, its name and "API token" follow in one row (slice 8 boards).
+  changedByToken: {
     display: 'inline-flex',
     alignItems: 'center',
     columnGap: tokens.spacingHorizontalSNudge,
     flexWrap: 'wrap',
     alignSelf: 'flex-start',
-    color: tokens.colorNeutralForeground3,
   },
   retiredTitle: { color: tokens.colorNeutralForeground2 },
   panel: {
@@ -342,6 +343,7 @@ function CiView({ id }: { id: string }) {
   ) : (
     (ci.changedBy?.displayName ?? (ci.changedBy ? 'a removed account' : 'System'))
   );
+  const changedClass = mergeClasses(styles.changed, isToken(ci.changedBy) && styles.changedByToken);
   const graphPath = withAsOf(`/graph?ci=${ci.id}`, asOf);
   // In a past view every change is disabled where it would show, with the one Tooltip (Notes default 10), under
   // the button as the boards draw it: above, it would cover the banner.
@@ -517,12 +519,12 @@ function CiView({ id }: { id: string }) {
       />
       {asOf ? (
         // A past version says when it was written (the CiAsOf board), not how long ago from now.
-        <Text className={styles.changed}>
+        <Text className={changedClass}>
           Changed {formatUtc(ci.changedAt)} UTC by {who}
         </Text>
       ) : (
         <Tooltip content={`${formatUtc(ci.changedAt)} UTC`} relationship="description">
-          <Text className={styles.changed}>
+          <Text className={changedClass}>
             Changed {formatAgo(ci.changedAt)} by {who}
           </Text>
         </Tooltip>

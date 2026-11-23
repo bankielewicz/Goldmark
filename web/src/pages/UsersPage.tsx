@@ -101,7 +101,9 @@ const useStyles = makeStyles({
     gap: tokens.spacingVerticalM,
     alignItems: 'flex-start',
   },
-  panel: { width: '400px' },
+  // It never shrinks: as a flex item that hides its overflow it would give its width to the grid beside it, whose
+  // one-line width is larger, as the API tokens page's usage panel once did.
+  panel: { width: '400px', flexShrink: 0 },
   panelBody: { display: 'flex', flexDirection: 'column', gap: tokens.spacingVerticalM },
   roleOption: { display: 'flex', flexDirection: 'column' },
   roleHint: { color: tokens.colorNeutralForeground3, fontSize: tokens.fontSizeBase200 },

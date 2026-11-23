@@ -44,8 +44,8 @@ export interface TokenUse {
   action: string;
   label: string;
   outcome: TokenOutcome;
-  /** What the action was about: its audit target type (`Ci`, `Relationship`, `ApiToken`…), ID and name. */
-  target: { type: string; id: string | null; name: string | null } | null;
+  /** What the action was about: its audit target type (`Ci`, `Relationship`, `ApiToken`…), ID and name; a CI's type. */
+  target: { type: string; id: string | null; name: string | null; ciType: string | null } | null;
 }
 
 export interface TokenUsage {
@@ -92,14 +92,27 @@ export function utcMinute(iso: string): string {
   return `${text.slice(0, 10)} ${text.slice(11, 16)} UTC`;
 }
 
+/** Whether a token expires at midnight UTC: a custom date, which works to the end of the day before. */
+function endsWithDay(expiresAt: string): boolean {
+  return /T00:00:00(\.0+)?Z$/.test(expiresAt);
+}
+
 /**
  * The last day a token works, as the list shows its expiry: the date it expires, or the day before when it expires at
  * midnight UTC, since a custom date works to the end of that day (the Notes board, item 5).
  */
 export function expiryDate(expiresAt: string): string {
-  return /T00:00:00(\.0+)?Z$/.test(expiresAt)
+  return endsWithDay(expiresAt)
     ? utcDate(new Date(new Date(expiresAt).getTime() - dayMs).toISOString())
     : utcDate(expiresAt);
+}
+
+/**
+ * A token's expiry as an audit entry's details give it, in Create token's words: "2027-02-18 16:42 UTC" for a preset,
+ * "At the end of 2027-02-20, UTC" for a custom date (the Notes board, item 5).
+ */
+export function expiryText(expiresAt: string): string {
+  return endsWithDay(expiresAt) ? `At the end of ${expiryDate(expiresAt)}, UTC` : utcMinute(expiresAt);
 }
 
 /**

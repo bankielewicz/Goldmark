@@ -55,3 +55,14 @@ export function formatAgo(iso: string, now: Date = new Date()): string {
   if (minutes < 30 * 24 * 60) return `${Math.floor(minutes / (24 * 60))} d ago`;
   return date.toISOString().slice(0, 10);
 }
+
+/**
+ * What someone else saved, by the fields' labels, for "… saved a change to Owner at 08:14 UTC": one as "a change to
+ * Owner", several as "changes to Cost centre and Backup tier", none as "changes to it".
+ */
+export function savedChanges(labels: readonly string[]): string {
+  const [first, ...others] = labels;
+  if (first === undefined) return 'saved changes to it';
+  if (others.length === 0) return `saved a change to ${first}`;
+  return `saved changes to ${labels.slice(0, -1).join(', ')} and ${labels.at(-1) ?? ''}`;
+}

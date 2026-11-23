@@ -64,7 +64,7 @@ import { followLink, navigate, useLocation } from '../router';
 import { isAdmin, useSession } from '../session';
 import { useWide } from '../shell/AppShell';
 import { PageHeader } from '../shell/PageHeader';
-import { maskedToken, tokenOfActor } from '../tokens';
+import { expiryText, maskedToken, tokenOfActor } from '../tokens';
 import { comboboxExpandIcon } from '../ui/combobox';
 import { downloadBlob, ErrorBar } from '../ui/common';
 import { TypeIcon } from '../ui/inventory';
@@ -74,9 +74,32 @@ const useStyles = makeStyles({
   filters: { display: 'flex', gap: tokens.spacingHorizontalM, flexWrap: 'wrap', alignItems: 'flex-end' },
   time: { width: '160px', minWidth: '160px' },
   person: { width: '190px', minWidth: '190px' },
-  // Slice 8's boards: room for a token's Tag ("API token: owner sync") and a whole group ("API tokens (3 actions)").
-  actor: { width: '280px', minWidth: '280px' },
-  action: { width: '250px', minWidth: '250px' },
+  action: { width: '200px', minWidth: '200px' },
+  // Wider only while needed (owner, 2026-11-23), so the usual row stays on one line at 1440 px: Actor while it holds a
+  // token's Tag ("API token: owner sync"), Action while it holds a whole group ("API tokens (3 actions)").
+  tokenActor: { width: '280px', minWidth: '280px' },
+  groupAction: { width: '250px', minWidth: '250px' },
+  // A Combobox's text box gives way to its arrow: by its own width it would push the arrow out of a 190 px field.
+  comboInput: { minWidth: 0, width: '100%' },
+  // The Actor filter's token as board 45 draws it: 24 px, its border, semibold, a 14 px key 4 px before the text.
+  actorTag: {
+    height: '24px',
+    backgroundColor: tokens.colorSubtleBackgroundHover,
+    color: tokens.colorNeutralForeground1,
+    border: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
+  },
+  actorTagKey: {
+    paddingLeft: tokens.spacingHorizontalSNudge,
+    paddingRight: tokens.spacingHorizontalXS,
+    fontSize: '14px',
+    color: tokens.colorNeutralForeground2,
+  },
+  actorTagText: { paddingLeft: 0, paddingRight: 0, fontWeight: tokens.fontWeightSemibold },
+  actorTagDismiss: {
+    paddingLeft: tokens.spacingHorizontalS,
+    paddingRight: tokens.spacingHorizontalSNudge,
+    color: tokens.colorNeutralForeground2,
+  },
   ip: { width: '150px', fontFamily: tokens.fontFamilyMonospace },
   outcome: { width: '130px', minWidth: '130px' },
   custom: { width: '200px' },
@@ -93,6 +116,8 @@ const useStyles = makeStyles({
   expandColumn: { width: '48px' },
   timeCell: { whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' },
   party: { display: 'inline-flex', alignItems: 'center', gap: tokens.spacingHorizontalS, flexWrap: 'wrap' },
+  // A token an entry is about: the key, its name and "· API token", 6 px apart (board 45).
+  tokenParty: { display: 'inline-flex', alignItems: 'center', gap: tokens.spacingHorizontalSNudge, flexWrap: 'wrap' },
   inlineIcon: { verticalAlign: 'text-bottom' },
   dot: { color: tokens.colorNeutralForeground3 },
   mono: { fontFamily: tokens.fontFamilyMonospace, color: tokens.colorNeutralForeground2 },
@@ -448,14 +473,21 @@ function unlistedPerson(id: string, people: Person[], entries: readonly Entry[])
   return [{ key: id, text: targetName(id, people, entries) }];
 }
 
+/** The group the Action filter holds whole, as two or more actions and nothing else (slice 8), or null. */
+function wholeGroup(actions: string[], groups: [string, CatalogAction[]][]): string | null {
+  if (actions.length < 2) return null;
+  const group = groups.find(
+    ([, members]) => members.length === actions.length && members.every((a) => actions.includes(a.code)),
+  );
+  return group ? group[0] : null;
+}
+
 /** The Action filter in words: one action's label, a whole group as "API tokens (3 actions)" (slice 8), or a count. */
 function actionsText(actions: string[], catalog: Catalog | null, groups: [string, CatalogAction[]][]): string {
   if (actions.length === 0) return '';
   if (actions.length === 1) return catalog?.actions.find((a) => a.code === actions[0])?.label ?? '1 action';
-  const group = groups.find(
-    ([, members]) => members.length === actions.length && members.every((a) => actions.includes(a.code)),
-  );
-  return group ? `${group[0]} (${actions.length} actions)` : `${actions.length} actions`;
+  const group = wholeGroup(actions, groups);
+  return group ? `${group} (${actions.length} actions)` : `${actions.length} actions`;
 }
 
 /** The filters in words, for the export dialog: "Last 7 days · Outcome: Failed". */
@@ -729,9 +761,15 @@ function describeDetails(entry: Entry, catalog: Catalog | null, people: Person[]
     case 'token.revoked':
     case 'token.used':
       shown.add('name');
-      if (typeof details.lastFour === 'string') add('lastFour', 'Token', <MaskedToken lastFour={details.lastFour} />);
+      if (typeof details.lastFour === 'string') add('lastFour', 'Token', maskedToken(details.lastFour));
       if (Array.isArray(details.scopes)) add('scopes', 'Scopes', <ScopeBadges scopes={strings(details.scopes)} />);
-      if (details.expiresAt !== undefined) add('expiresAt', 'Expires', utc(details.expiresAt));
+      if (details.expiresAt !== undefined) {
+        add(
+          'expiresAt',
+          'Expires',
+          typeof details.expiresAt === 'string' ? expiryText(details.expiresAt) : text(details.expiresAt),
+        );
+      }
       break;
     default:
       break;
@@ -1267,7 +1305,7 @@ export function AuditPage() {
           <div ref={actorBox}>
             {actorToken ? (
               <TokenActorPicker
-                className={styles.actor}
+                className={styles.tokenActor}
                 text={tokenFilterText(actorTokenName)}
                 value={filters.actor}
                 options={actorOptions}
@@ -1275,7 +1313,7 @@ export function AuditPage() {
               />
             ) : (
               <PersonPicker
-                className={styles.actor}
+                className={styles.person}
                 placeholder="Any actor"
                 options={actorOptions}
                 value={filters.actor}
@@ -1286,7 +1324,7 @@ export function AuditPage() {
         </Field>
         <Field label="Action">
           <Dropdown
-            className={styles.action}
+            className={wholeGroup(filters.actions, groups) ? styles.groupAction : styles.action}
             multiselect
             placeholder="All actions"
             value={actionsText(filters.actions, catalog, groups)}
@@ -1387,12 +1425,16 @@ export function AuditPage() {
   );
 }
 
+/** An empty cell: a dash on screen, "None" for a screen reader (board 45). */
 function None() {
   const styles = useStyles();
   return (
-    <span className={styles.none} aria-label="None">
-      —
-    </span>
+    <>
+      <span aria-hidden="true" className={styles.none}>
+        —
+      </span>
+      <span className={styles.srOnly}>None</span>
+    </>
   );
 }
 
@@ -1432,8 +1474,8 @@ function PartyName({ party }: { party: Party }) {
   }
   if (party.type === 'ApiToken') {
     return (
-      <span className={styles.party}>
-        <TokenName name={party.name ?? null} badge={false} plain />
+      <span className={styles.tokenParty}>
+        <TokenName name={party.name ?? null} badge={false} plain flat />
         <span className={styles.none}>· API token</span>
       </span>
     );
@@ -1452,12 +1494,6 @@ function PartyName({ party }: { party: Party }) {
   ) : (
     <span className={styles.none}>Removed account</span>
   );
-}
-
-/** A token by its last four characters: "sxt_…a71d" (DEC-048). */
-function MaskedToken({ lastFour }: { lastFour: string }) {
-  const styles = useStyles();
-  return <span className={styles.tokenMono}>{maskedToken(lastFour)}</span>;
 }
 
 /** A token's scopes as the Badges board has them: subtle, in monospace. */
@@ -1519,7 +1555,7 @@ function EntryDetails({
     [
       'Actor',
       entry.actor.type === 'Token' ? (
-        <TokenName name={entry.actor.name ?? null} />
+        <TokenName name={entry.actor.name ?? null} flat />
       ) : (
         [actorTypes[entry.actor.type] ?? entry.actor.type, entry.actor.type === 'User' ? personText(entry.actor) : '']
           .filter(Boolean)
@@ -1647,6 +1683,7 @@ function PersonPicker({
   value: string;
   onSelect: (key: string) => void;
 }) {
+  const styles = useStyles();
   const [typed, setTyped] = useState<string | null>(null);
   const selected = options.find((o) => o.key === value);
   const shown = typed === null ? options : options.filter((o) => o.text.toLowerCase().includes(typed.toLowerCase()));
@@ -1654,6 +1691,7 @@ function PersonPicker({
     <Combobox
       expandIcon={comboboxExpandIcon}
       className={className}
+      input={{ className: styles.comboInput }}
       clearable
       placeholder={placeholder}
       value={typed ?? selected?.text ?? ''}
@@ -1694,6 +1732,7 @@ function TokenActorPicker({
   options: { key: string; text: string }[];
   onSelect: (key: string) => void;
 }) {
+  const styles = useStyles();
   const [typed, setTyped] = useState('');
   const shown = options.filter((o) => o.text.toLowerCase().includes(typed.trim().toLowerCase()));
   return (
@@ -1706,7 +1745,14 @@ function TokenActorPicker({
     >
       <TagPickerControl className={className}>
         <TagPickerGroup aria-label="Chosen actor">
-          <Tag value={value} shape="rounded" media={<KeyRegular aria-hidden />}>
+          <Tag
+            value={value}
+            shape="rounded"
+            className={styles.actorTag}
+            media={{ children: <KeyRegular aria-hidden />, className: styles.actorTagKey }}
+            primaryText={{ className: styles.actorTagText }}
+            dismissIcon={{ className: styles.actorTagDismiss }}
+          >
             {text}
           </Tag>
         </TagPickerGroup>

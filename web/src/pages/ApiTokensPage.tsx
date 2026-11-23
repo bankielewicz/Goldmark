@@ -91,7 +91,7 @@ import {
   type TokenUsage,
   type TokenUse,
 } from '../tokens';
-import { ErrorBar, ScrollBox } from '../ui/common';
+import { ErrorBar, Notice, ScrollBox } from '../ui/common';
 import { asApiError, TypeIcon } from '../ui/inventory';
 import { OutcomeBadge } from './AuditPage';
 
@@ -205,6 +205,8 @@ const useStyles = makeStyles({
     ':hover': { backgroundColor: tokens.colorBrandBackground2Hover },
   },
   actionsColumn: { width: '44px' },
+  // The row menu is 180 px wide (the boards).
+  rowMenu: { width: '180px' },
   empty: {
     flexShrink: 0,
     backgroundColor: tokens.colorNeutralBackground1,
@@ -312,7 +314,8 @@ const useStyles = makeStyles({
     gap: '6px',
   },
   legend: { padding: 0, marginBottom: '2px', fontWeight: tokens.fontWeightSemibold },
-  required: { paddingLeft: tokens.spacingHorizontalXXS, color: tokens.colorPaletteRedForeground3 },
+  // 4 px before the asterisk, as a Field's label has it.
+  required: { paddingLeft: tokens.spacingHorizontalXS, color: tokens.colorPaletteRedForeground3 },
   hint: {
     fontSize: tokens.fontSizeBase200,
     lineHeight: tokens.lineHeightBase200,
@@ -346,8 +349,9 @@ const useStyles = makeStyles({
     lineHeight: tokens.lineHeightBase200,
     color: tokens.colorNeutralForeground2,
   },
-  // The presets wrap as whole options on a phone, never inside a label (the boards).
-  presets: { flexWrap: 'wrap', columnGap: tokens.spacingHorizontalS },
+  // The presets wrap as whole options on a phone, never inside a label, 4 px between rows and 16 px between options (the
+  // boards). The 16 px are each Radio's own 8 px on either side, so no column gap.
+  presets: { flexWrap: 'wrap', rowGap: tokens.spacingVerticalXS },
   customDate: { paddingLeft: '22px' },
   dateInput: { width: '180px' },
   result: { color: tokens.colorNeutralForeground2, fontVariantNumeric: 'tabular-nums' },
@@ -393,8 +397,6 @@ function summaryOf(created: CreatedToken): ApiToken {
   };
 }
 
-const actionsId = (id: string) => `token-actions-${id}`;
-
 /**
  * Screen 18, API tokens (US-06, DEC-048; the slice 8 boards `docs/design/screens/slice-8/`), for Admins: the tokens,
  * newest first, with their scopes, expiry, last use and status; Create token, whose secret is shown once above the
@@ -422,6 +424,9 @@ export function ApiTokensPage() {
   const onceHeading = useRef<HTMLHeadingElement>(null);
   const secretBox = useRef<HTMLTextAreaElement>(null);
   const opener = useRef<HTMLElement | null>(null);
+  // Each row's "Actions for …" button by token, to take the focus back after Done and the usage panel. Not by an id: the
+  // Menu gives the button its own, which names the menu.
+  const actionButtons = useRef(new Map<string, HTMLButtonElement>());
   const request = useRef(0);
   const now = new Date();
 
@@ -525,17 +530,19 @@ export function ApiTokensPage() {
     );
   };
 
+  const focusActions = (id: string) => window.setTimeout(() => actionButtons.current.get(id)?.focus(), 0);
+
   const done = () => {
     const id = created?.id;
     setCreated(null);
     setStored(false);
-    if (id) window.setTimeout(() => document.getElementById(actionsId(id))?.focus(), 0);
+    if (id) focusActions(id);
   };
 
   const closeUsage = () => {
     const id = usage?.id;
     setUsage(null);
-    if (id) window.setTimeout(() => document.getElementById(actionsId(id))?.focus(), 0);
+    if (id) focusActions(id);
   };
 
   const highlighted = usage?.id ?? revoking?.id ?? created?.id ?? null;
@@ -635,16 +642,19 @@ export function ApiTokensPage() {
                     ) : null}
                     <TableCell>{statusBadge(token.status)}</TableCell>
                     <TableCell>
-                      <Menu>
+                      <Menu positioning="below-end">
                         <MenuTrigger disableButtonEnhancement>
                           <Button
-                            id={actionsId(token.id)}
+                            ref={(button) => {
+                              if (button) actionButtons.current.set(token.id, button);
+                              else actionButtons.current.delete(token.id);
+                            }}
                             appearance="subtle"
                             icon={<MoreHorizontalRegular />}
                             aria-label={`Actions for ${token.name}`}
                           />
                         </MenuTrigger>
-                        <MenuPopover>
+                        <MenuPopover className={styles.rowMenu}>
                           <MenuList>
                             <MenuItem onClick={() => setUsage(token)}>View usage</MenuItem>
                             {token.status === 'active' ? (
@@ -683,7 +693,7 @@ export function ApiTokensPage() {
           <h2 id="token-once-heading" ref={onceHeading} tabIndex={-1} className={styles.onceHeading}>
             Token “{created.name}” created
           </h2>
-          <MessageBar intent="warning">
+          <MessageBar intent="warning" role="note">
             <MessageBarBody>
               <b>Copy this token now.</b> It cannot be shown again. If you lose it, revoke it and create a new one.
             </MessageBarBody>
@@ -932,9 +942,7 @@ function CreateTokenDialog({
                     message="Couldn’t create the token. No token was created."
                   />
                 ) : (
-                  <MessageBar intent="error">
-                    <MessageBarBody>{problem.message}</MessageBarBody>
-                  </MessageBar>
+                  <Notice intent="error">{problem.message}</Notice>
                 )
               ) : null}
               <Field
@@ -1058,7 +1066,7 @@ function CreateTokenDialog({
               <Button
                 type="submit"
                 appearance="primary"
-                disabled={busy}
+                disabledFocusable={busy}
                 {...(busy ? { icon: <Spinner size="tiny" /> } : {})}
               >
                 Create token
@@ -1121,9 +1129,7 @@ function RevokeDialog({
                   message="Couldn’t revoke the token. It still works."
                 />
               ) : (
-                <MessageBar intent="error">
-                  <MessageBarBody>{problem.message}</MessageBarBody>
-                </MessageBar>
+                <Notice intent="error">{problem.message}</Notice>
               )
             ) : null}
             <MessageBar intent="warning" id={consequenceId}>
@@ -1137,7 +1143,7 @@ function RevokeDialog({
             <Button onClick={onCancel}>Cancel</Button>
             <Button
               appearance="primary"
-              disabled={busy}
+              disabledFocusable={busy}
               onClick={() => void revoke()}
               {...(busy ? { icon: <Spinner size="tiny" /> } : {})}
             >
@@ -1157,14 +1163,15 @@ function RevokeDialog({
 function LeaveDialog({ name, onStay, onLeave }: { name: string; onStay: () => void; onLeave: () => void }) {
   const styles = useStyles();
   const stayId = useId('stay');
+  const bodyId = useId('leave-body');
   // After the dialog's own first focus (its first button), as an effect of this component's runs after its children's.
   useEffect(() => document.getElementById(stayId)?.focus(), [stayId]);
   return (
     <Dialog open modalType="alert" onOpenChange={(_, data) => (data.open ? undefined : onStay())}>
-      <DialogSurface className={styles.alertSurface}>
+      <DialogSurface className={styles.alertSurface} aria-describedby={bodyId}>
         <DialogBody>
           <DialogTitle>Leave this page?</DialogTitle>
-          <DialogContent>
+          <DialogContent id={bodyId}>
             The token “{name}” is shown only once. After you leave, it can’t be shown again.
           </DialogContent>
           <DialogActions>
@@ -1219,7 +1226,7 @@ function UsagePanel({ token, onClose }: { token: ApiToken; onClose: () => void }
 
   let actions: ReactNode;
   if (failure) {
-    actions = <ErrorBar error={failure} onRetry={() => void load()} message="Couldn’t load the usage." />;
+    actions = <ErrorBar keepFocus error={failure} onRetry={() => void load()} message="Couldn’t load the usage." />;
   } else if (!usage) {
     actions = (
       <Skeleton aria-label="Loading the usage" className={styles.usageLoading}>
@@ -1336,7 +1343,7 @@ function UsagePanel({ token, onClose }: { token: ApiToken; onClose: () => void }
   );
 }
 
-/** What an action was about: a link to the CI where there is one (its type isn't in the usage read, so the icon is the generic one). */
+/** What an action was about: a link to the CI, with its type's icon, where there is one. */
 function UseTarget({ entry }: { entry: TokenUse }) {
   const styles = useStyles();
   const target = entry.target;
@@ -1346,7 +1353,7 @@ function UseTarget({ entry }: { entry: TokenUse }) {
     return (
       <Link href={path} className={styles.ciLink} onClick={(event) => followLink(event, path)}>
         <span className={styles.ciIcon}>
-          <TypeIcon type="" types={null} />
+          <TypeIcon type={target.ciType ?? ''} types={null} />
         </span>
         {target.name ?? target.id}
       </Link>

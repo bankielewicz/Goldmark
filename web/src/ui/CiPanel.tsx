@@ -29,7 +29,7 @@ import { DismissRegular } from '@fluentui/react-icons';
 import { useEffect, useMemo, useRef, useState, type ReactElement, type Ref } from 'react';
 
 import { api, ApiError } from '../api';
-import { formatUtcTime } from '../format';
+import { formatUtcTime, savedChanges } from '../format';
 import { navigate } from '../router';
 import { comboboxExpandIcon } from './combobox';
 import { ErrorBar, Notice } from './common';
@@ -178,10 +178,6 @@ function changedLabels(a: FormState, b: FormState, type: CiType | undefined): st
     ...(a.name.trim() === b.name.trim() ? [] : ['Name']),
     ...(type?.attributes ?? []).filter((x) => !same(a.values[x.name], b.values[x.name])).map((x) => x.label),
   ];
-}
-
-function list(labels: string[]): string {
-  return labels.length <= 1 ? (labels[0] ?? 'it') : `${labels.slice(0, -1).join(', ')} and ${labels.at(-1) ?? ''}`;
 }
 
 /**
@@ -505,9 +501,9 @@ export function CiPanel({
             <DialogContent id="ci-conflict-body">
               {conflict ? (
                 <>
-                  <ChangedByName by={conflict.theirs.changedBy} fallback="Someone else" /> saved changes to{' '}
-                  {list(conflict.changed)} at {formatUtcTime(conflict.theirs.changedAt)} UTC. Your edits are not saved
-                  yet.
+                  <ChangedByName by={conflict.theirs.changedBy} fallback="Someone else" />{' '}
+                  {savedChanges(conflict.changed)} at {formatUtcTime(conflict.theirs.changedAt)} UTC. Your edits are not
+                  saved yet.
                 </>
               ) : null}
             </DialogContent>

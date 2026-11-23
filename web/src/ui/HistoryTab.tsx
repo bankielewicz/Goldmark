@@ -153,7 +153,10 @@ const useStyles = makeStyles({
     lineHeight: '18px',
     color: tokens.colorNeutralForeground2,
   },
-  // "by Dana K" in the detail: the name in full weight.
+  // A token's key, name and badge, then "Shown above": one row, 6 px apart (the slice 8 boards).
+  tokenWho: { gap: tokens.spacingHorizontalSNudge },
+  // "by Dana K" in the detail, 6 px after "by", the name in full weight.
+  byLine: { display: 'inline-flex', alignItems: 'center', gap: tokens.spacingHorizontalSNudge, flexWrap: 'wrap' },
   by: { display: 'inline-flex', alignItems: 'center', gap: tokens.spacingHorizontalXS, flexWrap: 'wrap' },
   byName: { fontWeight: tokens.fontWeightSemibold, color: tokens.colorNeutralForeground1 },
   // The timeline while it loads: a day heading, then six entries (time, icon, two lines).
@@ -196,6 +199,7 @@ const useStyles = makeStyles({
     lineHeight: tokens.lineHeightBase500,
     fontWeight: tokens.fontWeightSemibold,
   },
+  sentence: { fontSize: tokens.fontSizeBase400, lineHeight: tokens.lineHeightBase400 },
   meta: {
     display: 'flex',
     alignItems: 'center',
@@ -370,7 +374,7 @@ function Who({ by, detail = false }: { by: HistoryActor | null; detail?: boolean
   const styles = useStyles();
   const name = whoName(by);
   if (!by) return <span className={styles.unknown}>Unknown</span>;
-  if (by.kind === 'token') return <TokenName name={by.name} />;
+  if (by.kind === 'token') return <TokenName name={by.name} flat />;
   return (
     <span className={detail ? styles.by : styles.who}>
       {by.displayName ? (
@@ -563,7 +567,7 @@ export function HistoryTab({
                       </span>
                       <span className={styles.summary}>
                         <span className={styles.what}>{summary(entry, references)}</span>
-                        <span className={styles.who}>
+                        <span className={mergeClasses(styles.who, entry.by?.kind === 'token' && styles.tokenWho)}>
                           <Who by={entry.by} />
                           {shownAbove && key(shownAbove) === key(entry) ? (
                             <Badge appearance="tint" color="subtle">
@@ -639,7 +643,7 @@ function Detail({
         <div className={styles.meta}>
           <span>{localHint(entry.at)}</span>
           <span aria-hidden>·</span>
-          <span className={styles.by}>
+          <span className={styles.byLine}>
             by <Who by={entry.by} detail />
           </span>
         </div>
@@ -650,7 +654,8 @@ function Detail({
         </Button>
       </div>
       {entry.kind === 'retired' || entry.kind === 'restored' ? (
-        <Text as="p" size={400}>
+        // Not a paragraph: a token's "API token" badge is a div.
+        <div className={styles.sentence}>
           {entry.by ? (
             <>
               {entry.by.kind === 'token' ? <TokenName name={entry.by.name} /> : name} {entry.kind} this CI.
@@ -658,7 +663,7 @@ function Detail({
           ) : (
             `This CI was ${entry.kind}.`
           )}
-        </Text>
+        </div>
       ) : null}
       {attributeRemoval(entry) ? (
         <Text as="p">

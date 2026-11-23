@@ -11,8 +11,11 @@ namespace Goldmark.Api.Tokens;
 /// <summary>One entry of a token's usage: what it did, and to what, as the audit log records it.</summary>
 internal sealed record ApiTokenUse(long Id, DateTime At, string Action, string Label, string Outcome, ApiTokenUseTarget? Target);
 
-/// <summary>What an entry of a token's usage is about: its audit target type (<c>Ci</c>, <c>Relationship</c>, <c>ApiToken</c>…), ID and name.</summary>
-internal sealed record ApiTokenUseTarget(string Type, Guid? Id, string? Name);
+/// <summary>
+/// What an entry of a token's usage is about: its audit target type (<c>Ci</c>, <c>Relationship</c>, <c>ApiToken</c>…), ID and
+/// name, and a CI's type, which screen 18 shows as the type's icon.
+/// </summary>
+internal sealed record ApiTokenUseTarget(string Type, Guid? Id, string? Name, string? CiType);
 
 /// <summary>
 /// Screen 18, API tokens (US-06, DEC-048), for Admins with a session only: no token reaches these endpoints, since
@@ -176,7 +179,9 @@ internal static class ApiTokenEndpoints
         {
             token,
             entries = entries.Select(e => new ApiTokenUse(e.Id, e.At, e.Action, e.Label, e.Outcome,
-                e.Target is { } target ? new ApiTokenUseTarget(target.Type, target.Id, target.Name ?? target.DisplayName ?? target.UserName) : null)),
+                e.Target is { } target
+                    ? new ApiTokenUseTarget(target.Type, target.Id, target.Name ?? target.DisplayName ?? target.UserName, target.CiType)
+                    : null)),
         });
     }
 

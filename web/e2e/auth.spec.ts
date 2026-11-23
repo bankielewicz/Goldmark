@@ -1,6 +1,17 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { admin, COMBOBOX_ARROW, expectAccessible, recordViolations, signIn, toast, totp, useScheme } from './session';
+import {
+  admin,
+  auditFilters,
+  auditFilterWidth,
+  COMBOBOX_ARROW,
+  expectAccessible,
+  recordViolations,
+  signIn,
+  toast,
+  totp,
+  useScheme,
+} from './session';
 
 // Slices 3, 4, 4a, 5 and 5b in a real browser against the Compose stack (tests/smoke/compose-smoke.sh
 // completes first-run setup through the API first and passes the administrator's credentials):
@@ -118,6 +129,14 @@ test.describe('slice 4 screen', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Audit log' })).toBeVisible();
     await expect(page.getByText(/The audit log is append-only/)).toBeVisible();
     await expect(page.getByText(/^Showing \d+ of [\d,]+ entr(y|ies)$/)).toBeVisible();
+
+    // At 1440 px with no filter set, the filters take one line in their slice 4 widths, each arrow inside its box
+    // (owner, 2026-11-23: Actor and Action widen only while a token's Tag or a whole group needs it).
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect.poll(() => auditFilters(page)).toEqual({ lines: 1, arrowsOutside: [] });
+    const widths = ['Actor', 'Action', 'Person affected'].map((label) => auditFilterWidth(page, label));
+    expect(await Promise.all(widths)).toEqual([190, 200, 190]);
+    await page.setViewportSize({ width: 1280, height: 720 });
 
     // This sign-in is the newest entry; its details open by keyboard-reachable button.
     const first = page.getByRole('button', { name: /^Show details for entry \d+: Signed in at / }).first();
@@ -286,6 +305,14 @@ test.describe('slice 4a screens', () => {
     await page.getByRole('button', { name: 'Create invitation' }).click();
     await expect(page.getByRole('heading', { name: 'Invitation for Sam Rivera' })).toBeVisible();
     await expect(page.getByText(/You’re the only Admin, so you get both the link and the code/)).toBeVisible();
+    // The panel keeps its 400 px beside the users grid, which scrolls in its own box instead (it shrank to 281 px at
+    // 1280 px and to 228 px at 1100 px).
+    await expect(page.getByRole('grid', { name: 'Users' })).toBeVisible();
+    for (const width of [1280, 1100]) {
+      await page.setViewportSize({ width, height: 720 });
+      await expect.poll(() => usersPanelWidth(page), { message: `the panel at ${width} px` }).toBe(400);
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
     const invitation = await shownOnce(page);
     await page.getByRole('checkbox', { name: /^I sent the link/ }).check();
     await page.getByRole('button', { name: 'Done' }).click();
@@ -735,6 +762,13 @@ test.describe('slice 5b screen', () => {
     await expect(page.getByRole('cell', { name: 'Custom attribute deleted' }).first()).toBeVisible();
   });
 });
+
+/** The width of Users & roles' details panel, the inline drawer that isn't the navigation, once it has settled. */
+async function usersPanelWidth(page: Page): Promise<number> {
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'));
+  const box = await page.locator('.fui-InlineDrawer:not(.fui-NavDrawer)').boundingBox();
+  return Math.round(box?.width ?? 0);
+}
 
 /** The shown-once panel's link and code (screen 17). */
 async function shownOnce(page: Page): Promise<{ url: string; code: string }> {

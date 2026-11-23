@@ -12,6 +12,7 @@ import {
   expiresSoon,
   expiryDate,
   expiryLine,
+  expiryText,
   isCustomDateInRange,
   lastUsedText,
   maskedToken,
@@ -142,6 +143,15 @@ describe('Create token', () => {
       date: 'Enter the date as YYYY-MM-DD.',
     });
     assert.deepEqual(createErrors({}, 'x', dialogNow), {});
+  });
+});
+
+describe('a token in the audit log', () => {
+  it('gives its expiry as screen 18 words it: a preset to the minute, a custom date to the end of that day (Notes item 5)', () => {
+    assert.equal(expiryText('2027-02-18T16:42:12.3456789Z'), '2027-02-18 16:42 UTC');
+    // A custom date of 2027-02-20 is stored as 00:00 UTC the day after.
+    assert.equal(expiryText('2027-02-21T00:00:00Z'), 'At the end of 2027-02-20, UTC');
+    assert.equal(expiryText('2027-03-01T00:00:00.0000000Z'), 'At the end of 2027-02-28, UTC');
   });
 });
 
