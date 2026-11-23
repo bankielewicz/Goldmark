@@ -1,3 +1,4 @@
+using System.Data;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
@@ -544,6 +545,66 @@ public sealed class ApiTokenTests(SqlServerFixture sql)
         Assert.Equal("revoked", Token(AuthScenario.Ok(await admin.GetAsync("/api/v1/tokens")), syncId).Value("status"));
     }
 
+    /// <summary>
+    /// Pat takes Admin from Sam, who keeps Editor, in a transaction that takes its locks as UserEndpoints does: Sam's account and
+    /// roles read, the enabled Admins counted under update locks, the Admin role deleted, then the account row updated by
+    /// Identity. Sam's new token checks its creator between two of those steps, after the count or after the delete; either
+    /// way it waits for the change rather than deadlocking with it (DEC-048 item 8), and is refused.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_token_created_while_its_creator_loses_Admin_waits_for_that_change_and_is_refused(bool roleDeletedFirst)
+    {
+        await using var scenario = await AuthScenario.StartAsync(sql);
+        var (admin, _) = await scenario.SetUpAsync();
+        var (sam, samPerson) = await SecondAdminAsync(scenario, admin);
+        var db = scenario.Installation.Database;
+        var cancel = TestContext.Current.CancellationToken;
+        var deleteAdmin = $"DELETE FROM cmdb.UserRole WHERE UserId = '{samPerson.Id}' AND Role = 'Admin'; SELECT @@ROWCOUNT;";
+
+        // Another session holds the lock a new token's name takes, so Sam's request, authorized as an Admin's, waits there.
+        await using var gate = await sql.OpenAsync(SqlServerFixture.AdminUser, sql.AdminPassword, db);
+        await using var gated = (SqlTransaction)await gate.BeginTransactionAsync(cancel);
+        var gateSession = await ExecuteAsync<short>(gate, gated, "SELECT @@SPID;");
+        await ExecuteAsync<bool>(gate, gated, "SELECT CAST(COUNT(*) AS bit) FROM cmdb.ApiToken WITH (UPDLOCK, HOLDLOCK) WHERE NormalizedName = N'LATE TOKEN';");
+        var creating = sam.PostAsync("/api/v1/tokens", new { name = "late token", scopes = CisRead, expiresInDays = 30 });
+        await WaitUntilBlockedAsync(db, gateSession, "Sam's request never waited for the name's lock.");
+
+        await using var change = await sql.OpenAsync(SqlServerFixture.AdminUser, sql.AdminPassword, db);
+        await using var changing = (SqlTransaction)await change.BeginTransactionAsync(IsolationLevel.Serializable, cancel);
+        var changeSession = await ExecuteAsync<short>(change, changing, "SELECT @@SPID;");
+        Assert.Equal(2, await ExecuteAsync<int>(change, changing, $"""
+            DECLARE @id uniqueidentifier, @roles nvarchar(200);
+            SELECT @id = Id FROM cmdb.UserAccount WHERE Id = '{samPerson.Id}';
+            SELECT @roles = STRING_AGG(Role, ',') FROM cmdb.UserRole WHERE UserId = '{samPerson.Id}';
+            SELECT COUNT(*) FROM cmdb.UserRole AS r WITH (UPDLOCK, HOLDLOCK) JOIN cmdb.UserAccount AS u WITH (UPDLOCK, HOLDLOCK) ON u.Id = r.UserId
+            WHERE r.Role = 'Admin' AND u.IsDisabled = 0 AND u.PasswordHash IS NOT NULL;
+            """));
+        if (roleDeletedFirst)
+        {
+            Assert.Equal(1, await ExecuteAsync<int>(change, changing, deleteAdmin));
+        }
+
+        // The name's lock goes: Sam's request checks its creator while the change is half done, and waits for the change.
+        await gated.CommitAsync(cancel);
+        await WaitUntilBlockedAsync(db, changeSession, "Sam's request never waited for the change.");
+
+        // The change goes on to its end and commits; Sam's request then finds Sam no longer an Admin.
+        if (!roleDeletedFirst)
+        {
+            Assert.Equal(1, await ExecuteAsync<int>(change, changing, deleteAdmin));
+        }
+
+        await ExecuteAsync<int?>(change, changing, $"UPDATE cmdb.UserAccount SET ConcurrencyStamp = CONVERT(nvarchar(36), NEWID()) WHERE Id = '{samPerson.Id}';");
+        await changing.CommitAsync(cancel);
+        var created = await creating;
+
+        Assert.True(created.Status == HttpStatusCode.Forbidden, created.ToString());
+        Assert.Equal(0, await sql.AdminScalarAsync<int>(db, "SELECT COUNT(*) FROM cmdb.ApiToken WHERE NormalizedName = N'LATE TOKEN';"));
+        Assert.Empty(await scenario.AuditAsync("token.created"));
+    }
+
     [Fact]
     public async Task A_tokens_usage_and_the_audit_logs_actor_filter_seek_the_actor_index()
     {
@@ -623,6 +684,16 @@ public sealed class ApiTokenTests(SqlServerFixture sql)
     {
         await using var command = new SqlCommand(text, connection, transaction);
         return (T?)await command.ExecuteScalarAsync(TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>Waits until a request of the app waits for a lock that <paramref name="session"/> holds.</summary>
+    private async Task WaitUntilBlockedAsync(string db, short session, string never)
+    {
+        for (var wait = 0; await sql.AdminScalarAsync<int>(db, $"SELECT COUNT(*) FROM sys.dm_exec_requests WHERE blocking_session_id = {session};") == 0; wait++)
+        {
+            Assert.True(wait < 300, never);
+            await Task.Delay(100, TestContext.Current.CancellationToken);
+        }
     }
 
     /// <summary>The statements Query Store kept whose text holds <paramref name="statement"/>, each with its plan.</summary>

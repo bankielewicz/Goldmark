@@ -71,7 +71,8 @@ internal sealed class UserDirectory(DbSession db, TimeProvider time)
 
     /// <summary>
     /// Enabled people holding Admin, read with update locks held to the end of the caller's
-    /// serializable transaction, so two administrators cannot both remove the last Admin.
+    /// serializable transaction, so two administrators cannot both remove the last Admin. A new API
+    /// token's check of its creator queues on the same lock (<see cref="IsEnabledAdministratorAsync"/>).
     /// </summary>
     public Task<int> CountEnabledAdministratorsAsync() =>
         db.ExecuteScalarAsync<int>("""
@@ -82,17 +83,20 @@ internal sealed class UserDirectory(DbSession db, TimeProvider time)
             """);
 
     /// <summary>
-    /// Whether the person is an enabled Admin, read with shared locks held to the end of the caller's
-    /// transaction: a change that disables them or removes their Admin role waits for the caller to
-    /// commit, or has committed and the caller sees it (an API token dies with its creator's account or
-    /// Admin role, DEC-048).
+    /// Whether the person is an enabled Admin, read under locks held to the end of the caller's transaction:
+    /// first their account row, under the update lock that <see cref="CountEnabledAdministratorsAsync"/> takes
+    /// before a change disables an enabled Admin or takes Admin from an enabled person, then, if it is enabled,
+    /// their Admin role. Such a change has committed and the caller sees it, or waits for the caller to commit
+    /// (an API token dies with its creator's account or Admin role, DEC-048 item 8). The caller holds nothing
+    /// the change needs while it waits: a role read first could be the row the change is deleting, and a
+    /// single join leaves that order to the optimizer.
     /// </summary>
     public Task<bool> IsEnabledAdministratorAsync(Guid id) =>
         db.ExecuteScalarAsync<bool>("""
-            SELECT CAST(COUNT(*) AS bit)
-            FROM cmdb.UserAccount AS u WITH (HOLDLOCK)
-            JOIN cmdb.UserRole AS r WITH (HOLDLOCK) ON r.UserId = u.Id
-            WHERE u.Id = @id AND u.IsDisabled = 0 AND r.Role = 'Admin';
+            IF EXISTS (SELECT 1 FROM cmdb.UserAccount WITH (UPDLOCK, HOLDLOCK) WHERE Id = @id AND IsDisabled = 0)
+                SELECT CAST(COUNT(*) AS bit) FROM cmdb.UserRole WITH (HOLDLOCK) WHERE UserId = @id AND Role = 'Admin';
+            ELSE
+                SELECT CAST(0 AS bit);
             """, new { id });
 
     /// <summary>
