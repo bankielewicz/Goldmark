@@ -84,6 +84,55 @@ Light at 1440 px unless the title says otherwise.
 - Audit log: the action group "API tokens" (created, revoked, used), the actor type "API token", and a token as a
   Tag "API token: owner sync" in the Actor filter.
 
-## As built
+## As built, the differences from the boards
 
-Recorded when the screens are built.
+- The audit log's filters: Actor is 280 px only while it holds a token's Tag, and Action 250 px only while it holds a
+  whole group; otherwise they keep slice 4's 190 and 200 px, so the usual row stays on one line at 1440 px (owner,
+  2026-11-23, "A. Wide only while needed …"; DEC-048 item 9). The boards draw three of the seven filters, at the
+  wider widths in every state.
+- What the whole app builds differently from the design system, and these boards draw too, stays as the rest of
+  the app has it and is listed in issue #87, items 8 to 21 (owner, 2026-11-23, "A. Add them to issue #87 …";
+  DEC-048 item 10): table headers and field labels in regular weight, error bars without a bold headline and cause,
+  Fluent's toast, pill-shaped badges, the shell's padding, the rail on a phone, crumbs without a link rendered as
+  buttons, the scrolling box's role, and five older ones in the audit log.
+
+Where the Notes board or an approved screen and a board's markup differ, the code follows the Notes board or the
+screen (owner, 2026-11-23, "A. Keep them as built …"; DEC-048 item 11):
+- The usage panel sits beside the table inside the page, under its header, with Fluent's insets, as Users & roles'
+  details panel does (Notes item 7: "it matches Users & roles' details panel"); the markup draws it full height at
+  the window's edge with 16 px insets.
+- A custom expiry date is the browser's date field ("Field + Input type="date"" in the Notes' components), with the
+  browser's calendar and date format, as slice 7's dialog (DEC-047 item 10); the markup draws a YYYY-MM-DD text box
+  with a calendar button.
+- The Actor filter's token is Fluent's TagPicker ("TagPicker (Actor)"): a screen reader hears "API token: owner
+  sync" as an option in the list "Chosen actor", removed with Delete or Backspace; the markup draws a chip with its
+  own "Remove API token: owner sync" button. The TagPicker shows only while a token is chosen; otherwise the Actor
+  field is the Combobox it was.
+- A relationship's History entry puts who changed it on a second line, as board 47 draws every entry; board 38
+  draws it on one line.
+- The shown-once Textarea is out of the Tab order (Notes: "Tab order: Copy token, the checkbox, Done"); the markup
+  leaves it a Tab stop.
+
+Where the Notes board and the markup differ the other way:
+- The audit log's Actor column shows a token's name in regular weight, after the "API token" badge, as boards 34 to
+  36 draw it; Notes item 8 (semibold), which every other place a token is named follows, doesn't fit that column.
+
+Where the boards are silent, the code does this:
+- Moving away inside the app while a new token is shown asks "Leave this page?" (an alert dialog, focus on "Stay on
+  this page"); a reload or a closed tab gets the browser's own prompt.
+- A copy that fails shows an error Toast ("Couldn’t copy to the clipboard. The token is selected, so you can copy
+  it yourself.") and selects the token.
+- "Expires today" on a token's last day and "Expires in 1 day" the day before, counted in calendar days to the date
+  the list shows; "just now" for use within the last minute.
+- After Done, focus moves to the new row's "Actions for <name>".
+- A field's error goes once that field changes; the others stay until the next submit.
+- "Show <name> in API tokens" in an audit entry's details (Admins only) opens that token's usage panel.
+- A token is named as who wherever a screen names who, not only where the boards draw it: a retired CI's note, the
+  History tab's retired and restored sentences, the edit panels' "saved changes at …", the "This CI changed
+  meanwhile" dialog and a past view's "Changed … by". A token the reader can't name reads "An API token".
+- The 412 sentence says "saved a change to Owner" for one field (board 38) and "saved changes to Cost centre and
+  Backup tier" for several (the slice 5 to 7 boards).
+- The audit export dialog lists the filter as "Actor: API token: owner sync"; an `audit.exported` entry's filters
+  say "Actor: an API token".
+- An "API token used" entry has no request line: part A records only the token's name, and no board expands such an
+  entry (board 45's sample data has one).

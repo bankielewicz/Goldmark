@@ -2721,8 +2721,9 @@ smoke test, with a rotation check added, passes (Playwright 10/10).
   Deprecation/Sunset, `docs/integration/api-stability.md`; `/api/v1/health` decision; the CI partial save, PATCH
   (#48, DEC-044 item 11)", done when "US-06/54; US-50 infrastructure …; CI fails on an unreviewed breaking OpenAPI
   diff; #48 closed" (screen 18). Issue #35 (strict ISO 8601 times in the audit API) belongs here too (DEC-041 item 7,
-  DEC-044 item 5). Items 1 to 8 are the owner's (2026-11-22, AskQuestion, each with the options as asked); the rest
-  were settled without asking, each with its reason, and are the owner's to change in review.
+  DEC-044 item 5). Items 1 to 8 (2026-11-22) and 9 to 11 (2026-11-23) are the owner's, each by AskQuestion with the
+  options as asked; the rest were settled without asking, each with its reason, and are the owner's to change in
+  review.
 - **1. The OpenAPI document is built from the endpoints** (owner: "A. Microsoft's OpenAPI package
   (Microsoft.AspNetCore.OpenApi 10.0.15, MIT) builds it from the endpoints; a test renders it and fails when it
   differs from the committed file; a script rewrites the file when the API changes on purpose (Recommended)").
@@ -2765,6 +2766,25 @@ smoke test, with a rotation check added, passes (Playwright 10/10).
   reads its creator's account and roles under locks held to the commit, so a disable or a role change made at the
   same moment either commits first (the creation is refused, 403) or waits and then revokes the new token too.
   Rejected: A, keep the tokens working; C, keep them working but marked on screen 18.
+- **9. The audit log's filter row stays on one line in its usual state** (owner: "A. Wide only while needed: Actor
+  is 280 px while it holds a token chip, Action 250 px while it holds a whole group; otherwise the slice 4 widths
+  (190 and 200 px), so the usual row stays on one line at 1440 px (Recommended)"). The boards draw three of the
+  seven filters, at the wider widths in every state; with all seven at those widths the row needs 1,220 px, where a
+  1440 px window leaves the page about 1,132 px beside the navigation. Rejected: B, the boards' widths always, with
+  Outcome on a second line at 1440 px.
+- **10. Older, app-wide differences the boards draw too stay with issue #87** (owner: "A. Add them to issue #87 with
+  the other older differences; screen 18 stays like the rest of the app for now (Recommended)"): semibold table
+  headers and field labels, error bars with a bold headline and a cause, the toast's size and Dismiss button,
+  badges with 4 px corners, the page's padding, no rail on a phone, crumbs without a link, the scrolling box's
+  role, and five older ones in the audit log (issue #87, items 8 to 21). Rejected: B, fix them across the app in
+  this PR; C, fix them on slice 8's screens only.
+- **11. Where a board's drawing differs from the Notes board or an approved screen, the built form stays** (owner:
+  "A. Keep them as built and list them under \"As built\" in the slice 8 README (Recommended)"): the usage panel
+  inside the page under its header, as Users & roles' details panel (Notes item 7); the browser's date field (the
+  Notes' components, DEC-047 item 10); the Actor filter's token as Fluent's TagPicker, removed with Delete (the
+  Notes: "TagPicker (Actor)"); a relationship's History entry with who on a second line (board 47; board 38 draws
+  one line). `docs/design/screens/slice-8/README.md` lists them under "As built". Rejected: B, rebuild them to the
+  drawings.
 - **Settled without asking, open to veto:**
   - *A token request needs no anti-forgery token.* NFR-SEC-2 asks for it on cookie-authenticated changes; a
     browser never sends an `Authorization` header across sites by itself, so a request that presents a bearer
