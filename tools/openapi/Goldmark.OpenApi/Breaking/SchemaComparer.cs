@@ -32,7 +32,8 @@ internal readonly record struct Site(string Anchor, string Path)
 /// in a response it must allow no more than the old one and keep every promise it made (a required property, a type,
 /// an enum, a bound). References are followed on both sides and compared by what they hold, not by name; a pair of
 /// references met again while it is being compared counts as compatible (a cycle), and a pair already compared is
-/// not compared again, so a shared component's change is one finding, ID'd by that component, not one per use.
+/// not compared again, so a shared component's change is one finding, ID'd by that component, not one per use. Only
+/// what depends on the referring site stays outside that memo: whether the value may be null.
 /// </summary>
 internal sealed class SchemaComparer
 {
@@ -76,6 +77,14 @@ internal sealed class SchemaComparer
     {
         var o = Resolve(_old, oldSchema);
         var n = Resolve(_new, newSchema);
+
+        // Whether a value may be null is the referring site's: a component used here as nullable and there as is must
+        // be compared at each site, not once behind the component's memo.
+        if (!TypesChanged(o.Node, n.Node, direction))
+        {
+            CompareNullability(o.Nullable, n.Nullable, direction, site);
+        }
+
         if (n.Name is not null)
         {
             site = Site.At($"schema:{n.Name}");
@@ -83,7 +92,7 @@ internal sealed class SchemaComparer
 
         if (o.Name is null || n.Name is null)
         {
-            CompareResolved(o, n, direction, site);
+            CompareResolved(o.Node, n.Node, direction, site);
             return;
         }
 
@@ -96,7 +105,7 @@ internal sealed class SchemaComparer
         _active.Add(key);
         try
         {
-            CompareResolved(o, n, direction, site);
+            CompareResolved(o.Node, n.Node, direction, site);
         }
         finally
         {
@@ -141,42 +150,44 @@ internal sealed class SchemaComparer
             site.Id(rule, detail),
             site.Anchor.StartsWith("schema:", StringComparison.Ordinal) ? $"{message} at {site} (reached from {Via})" : $"{message} at {site}"));
 
-    private void CompareResolved(Resolved o, Resolved n, Direction direction, Site site)
-    {
-        if (o.Node.Alternatives is null && n.Node.Alternatives is null)
-        {
-            if (CompareLeaves(o.Node, n.Node, direction, site))
-            {
-                return;
-            }
-        }
-        else
-        {
-            CompareUnions(o, n, direction, site);
-        }
+    private static bool TypesChanged(SchemaNode o, SchemaNode n, Direction direction) =>
+        o.Alternatives is null && n.Alternatives is null && !(direction == Direction.Request ? Subset(o.Types, n.Types) : Subset(n.Types, o.Types));
 
-        if (direction == Direction.Request && o.Nullable && !n.Nullable)
+    private void CompareNullability(bool before, bool after, Direction direction, Site site)
+    {
+        if (direction == Direction.Request && before && !after)
         {
             Report(site, "request-nullable-removed", null, "a request may no longer send null");
         }
-        else if (direction == Direction.Response && !o.Nullable && n.Nullable)
+        else if (direction == Direction.Response && !before && after)
         {
             Report(site, "response-made-nullable", null, "a response may now hold null");
         }
     }
 
-    private bool CompareLeaves(SchemaNode o, SchemaNode n, Direction direction, Site site)
+    private void CompareResolved(SchemaNode o, SchemaNode n, Direction direction, Site site)
     {
-        var accepted = direction == Direction.Request ? Subset(o.Types, n.Types) : Subset(n.Types, o.Types);
-        if (!accepted)
+        if (o.Alternatives is null && n.Alternatives is null)
+        {
+            CompareLeaves(o, n, direction, site);
+        }
+        else
+        {
+            CompareUnions(o, n, direction, site);
+        }
+    }
+
+    private void CompareLeaves(SchemaNode o, SchemaNode n, Direction direction, Site site)
+    {
+        if (TypesChanged(o, n, direction))
         {
             Report(site, $"{Prefix(direction)}-type-changed", null, $"the type changed from {string.Join('|', o.Types)} to {string.Join('|', n.Types)}");
-            return true;
+            return;
         }
 
         if (o.Types.Count == 0 || n.Types.Count == 0)
         {
-            return false;
+            return;
         }
 
         CompareFormat(o, n, direction, site);
@@ -196,8 +207,6 @@ internal sealed class SchemaComparer
         {
             Compare(o.Items ?? SchemaNode.Any, n.Items ?? SchemaNode.Any, direction, site.Item());
         }
-
-        return false;
     }
 
     private static bool Has(SchemaNode o, SchemaNode n, string type) => o.Types.Contains(type) && n.Types.Contains(type);
@@ -339,15 +348,15 @@ internal sealed class SchemaComparer
         }
     }
 
-    private void CompareUnions(Resolved o, Resolved n, Direction direction, Site site)
+    private void CompareUnions(SchemaNode o, SchemaNode n, Direction direction, Site site)
     {
-        if (o.Node.Alternatives is not null && n.Node.Alternatives is not null && o.Node.Composition != n.Node.Composition)
+        if (o.Alternatives is not null && n.Alternatives is not null && o.Composition != n.Composition)
         {
-            Report(site, $"{Prefix(direction)}-composition-changed", null, $"{o.Node.Composition} became {n.Node.Composition}");
+            Report(site, $"{Prefix(direction)}-composition-changed", null, $"{o.Composition} became {n.Composition}");
         }
 
-        var before = Alternatives(o.Node);
-        var after = Alternatives(n.Node);
+        var before = Alternatives(o);
+        var after = Alternatives(n);
         if (direction == Direction.Request)
         {
             for (var i = 0; i < before.Count; i++)

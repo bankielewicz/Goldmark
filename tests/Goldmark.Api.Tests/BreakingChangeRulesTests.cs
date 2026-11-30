@@ -158,6 +158,35 @@ public sealed class BreakingChangeRulesTests
     }
 
     [Fact]
+    public void A_reference_made_nullable_at_one_site_is_found_even_when_the_component_was_compared_at_another()
+    {
+        const string Person = "{'Person':{'type':'object','properties':{'name':{'type':'string'}}}}";
+        const string Plain = "{'$ref':'#/components/schemas/Person'}";
+        const string Nullable = "{'oneOf':[{'type':'null'},{'$ref':'#/components/schemas/Person'}]}";
+        string Both(string created, string revoked) => Q(Obj("{'createdBy':" + created + ",'revokedBy':" + revoked + "}"));
+
+        Assert.Equal(
+            At(ResponseAnchor, "response-made-nullable $.revokedBy"),
+            Ids(WithResponse(Both(Plain, Plain), Q(Person)), WithResponse(Both(Plain, Nullable), Q(Person))));
+        Assert.Equal(
+            At(RequestAnchor, "request-nullable-removed $.revokedBy"),
+            Ids(WithBody(Both(Plain, Nullable), Q(Person)), WithBody(Both(Plain, Plain), Q(Person))));
+        Assert.Empty(Ids(WithResponse(Both(Nullable, Nullable), Q(Person)), WithResponse(Both(Nullable, Nullable), Q(Person))));
+    }
+
+    [Fact]
+    public void A_reference_inside_a_loop_made_nullable_is_found()
+    {
+        string Node(string next) => "{'Node':{'type':'object','properties':{'value':{'type':'string'},'next':" + next + "}}}";
+        const string Plain = "{'$ref':'#/components/schemas/Node'}";
+        const string Nullable = "{'oneOf':[{'type':'null'},{'$ref':'#/components/schemas/Node'}]}";
+
+        Assert.Equal(
+            ["response-made-nullable schema:Node $.next"],
+            Ids(WithResponse(Plain, Q(Node(Plain))), WithResponse(Plain, Q(Node(Nullable)))));
+    }
+
+    [Fact]
     public void Two_mutually_referring_unions_are_compared_without_end()
     {
         const string Components = "{'A':{'oneOf':[{'type':'null'},{'$ref':'#/components/schemas/B'}]},'B':{'type':'object','properties':{'back':{'$ref':'#/components/schemas/A'},'x':{'type':'string'}}}}";
