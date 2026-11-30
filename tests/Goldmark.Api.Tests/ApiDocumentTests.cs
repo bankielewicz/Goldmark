@@ -2,10 +2,10 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using Goldmark.Api.Hosting;
 using Goldmark.Api.Tests.Infrastructure;
+using Goldmark.Api.TestSupport;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.AspNetCore.Routing;
-using Microsoft.AspNetCore.Routing.Patterns;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.OpenApi;
 
@@ -23,7 +23,7 @@ public sealed class ApiDocumentTests(GoldmarkFactory factory) : IClassFixture<Go
 
     private static readonly string[] OperationMethods = ["get", "put", "post", "delete", "options", "head", "patch", "trace"];
 
-    public static string DocumentPath => Path.Combine(SchemaMigrationsTests.RepositoryRoot(), "spec", "openapi", "v1.json");
+    public static string DocumentPath => ContractValidation.DocumentPath;
 
     [Fact]
     public async Task The_committed_document_is_the_one_the_API_renders()
@@ -49,7 +49,7 @@ public sealed class ApiDocumentTests(GoldmarkFactory factory) : IClassFixture<Go
 
         Assert.All(ApiDocument.Excluded, name => Assert.Single(endpoints, e => e.DisplayName == name));
         var expected = Described(endpoints)
-            .SelectMany(e => Methods(e).Select(method => $"{method} {Template(e.RoutePattern)}"))
+            .SelectMany(e => Methods(e).Select(method => $"{method} {ContractValidation.Template(e.RoutePattern)}"))
             .Order(StringComparer.Ordinal);
         var operations = document["paths"]!.AsObject()
             .SelectMany(path => path.Value!.AsObject()
@@ -68,7 +68,7 @@ public sealed class ApiDocumentTests(GoldmarkFactory factory) : IClassFixture<Go
         {
             foreach (var method in Methods(endpoint))
             {
-                var operation = document["paths"]![Template(endpoint.RoutePattern)]![method.ToLowerInvariant()]!;
+                var operation = document["paths"]![ContractValidation.Template(endpoint.RoutePattern)]![method.ToLowerInvariant()]!;
                 var declared = (operation["parameters"]?.AsArray() ?? []).Where(p => (string?)p!["in"] == "path").ToList();
                 Assert.Equal(endpoint.RoutePattern.Parameters.Select(p => p.Name).Order(StringComparer.Ordinal),
                     declared.Select(p => (string)p!["name"]!).Order(StringComparer.Ordinal));
@@ -112,16 +112,6 @@ public sealed class ApiDocumentTests(GoldmarkFactory factory) : IClassFixture<Go
         document.SerializeAsV31(new OpenApiJsonWriter(text));
         return text.ToString().TrimEnd('\n') + "\n";
     }
-
-    /// <summary>A route pattern as an OpenAPI path template: <c>/api/v1/users/{id:guid}</c> becomes <c>/api/v1/users/{id}</c>.</summary>
-    internal static string Template(RoutePattern pattern) =>
-        "/" + string.Join('/', pattern.PathSegments.Select(segment => string.Concat(segment.Parts.Select(part => part switch
-        {
-            RoutePatternLiteralPart literal => literal.Content,
-            RoutePatternSeparatorPart separator => separator.Content,
-            RoutePatternParameterPart parameter => "{" + parameter.Name + "}",
-            _ => throw new InvalidOperationException($"{pattern.RawText}: a route part the document can't name."),
-        }))));
 
     private List<RouteEndpoint> Endpoints() => [.. factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()];
 

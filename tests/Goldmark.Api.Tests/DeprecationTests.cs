@@ -5,6 +5,7 @@ using Goldmark.Api.Auth;
 using Goldmark.Api.Hosting;
 using Goldmark.Api.Security;
 using Goldmark.Api.Tests.Infrastructure;
+using Goldmark.Api.TestSupport;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -183,21 +184,9 @@ public sealed class DeprecatedEndpointsFactory : GoldmarkFactory
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         base.ConfigureWebHost(builder);
-        builder.ConfigureServices(services => services.AddSingleton<IStartupFilter, TestEndpoints>());
-    }
-
-    private sealed class TestEndpoints : IStartupFilter
-    {
-        // The key under which UseRouting leaves the application's route builder (ASP.NET Core's EndpointRoutingApplicationBuilderExtensions).
-        private const string RouteBuilderKey = "__EndpointRouteBuilder";
-
-        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+        builder.ConfigureServices(services => services.AddSingleton<IStartupFilter>(new TestEndpoints(routes =>
         {
-            next(app);
-            var routes = app.Properties.TryGetValue(RouteBuilderKey, out var value) && value is IEndpointRouteBuilder found
-                ? found
-                : throw new InvalidOperationException("The application's route builder isn't where this test looks for it.");
-            var test = routes.MapGroup("/api/v1/test").AddEndpointFilter(ApiAntiforgery.FilterAsync);
+            var test = routes.MapGroup("/api/v1/test").AddEndpointFilter(ApiAntiforgery.FilterAsync).WithMetadata(new OutsideTheContract());
             test.MapGet("/deprecated", () => Results.Ok()).AllowAnonymousByDesign("A test endpoint").Deprecated(Since, Sunset, Link);
             test.MapPost("/deprecated", () => Results.Ok()).AllowAnonymousByDesign("A test endpoint").Deprecated(Since, Sunset, Link);
             test.MapGet("/deprecated/signed-in", () => Results.Ok()).RequireAccess(AccessPolicy.SignedIn).Deprecated(Since, Sunset, Link);
@@ -207,10 +196,6 @@ public sealed class DeprecatedEndpointsFactory : GoldmarkFactory
                 .AllowAnonymousByDesign("A test endpoint").Deprecated(Since, Sunset, Link);
             test.MapGet("/deprecated/since-only", () => Results.Ok()).AllowAnonymousByDesign("A test endpoint").Deprecated(Since);
             test.MapGet("/current", () => Results.Ok()).AllowAnonymousByDesign("A test endpoint");
-
-            // UseEndpoints publishes the route builder's endpoints to the global list that ApiExplorer, and so the OpenAPI
-            // document, reads. The application's own call came before this group existed.
-            app.UseEndpoints(_ => { });
-        };
+        })));
     }
 }

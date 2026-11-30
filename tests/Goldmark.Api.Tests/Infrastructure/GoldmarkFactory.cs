@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography.X509Certificates;
+using Goldmark.Api.TestSupport;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
@@ -24,7 +25,8 @@ internal static class TestSecrets
 
 /// <summary>
 /// Hosts Goldmark in-process (TestServer) in the Production environment, with a fake SPA
-/// build and a database endpoint where nothing listens, so readiness must fail.
+/// build and a database endpoint where nothing listens, so readiness must fail. Every response is
+/// checked against the committed OpenAPI document (<see cref="ContractValidation"/>).
 /// </summary>
 public class GoldmarkFactory : WebApplicationFactory<Program>
 {
@@ -85,7 +87,7 @@ public class GoldmarkFactory : WebApplicationFactory<Program>
         builder.UseEnvironment("Production");
         builder.UseSetting(WebHostDefaults.WebRootKey, WebRoot);
         builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(Settings));
-        builder.ConfigureServices(services => services.AddSingleton<ILogEventSink>(Logs));
+        builder.ConfigureServices(services => services.AddSingleton<ILogEventSink>(Logs).AddContractValidation());
     }
 
     protected override void Dispose(bool disposing)

@@ -6,6 +6,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Goldmark.Api.Auth;
+using Goldmark.Api.TestSupport;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
@@ -19,7 +20,9 @@ namespace Goldmark.Api.IntegrationTests.Infrastructure;
 /// <summary>
 /// Goldmark hosted in-process (TestServer, Production environment) against one provisioned
 /// installation on the test SQL Server, as the runtime login. Restarting is a new instance with the
-/// same <see cref="KeyDirectory"/> (the key ring survives, as its volume does).
+/// same <see cref="KeyDirectory"/> (the key ring survives, as its volume does). Every response is checked
+/// against the committed OpenAPI document (<see cref="ContractValidation"/>), except in the measured runs of
+/// <c>PerformanceTests</c> (<c>GOLDMARK_PERF=1</c>), whose times must not include the check.
 /// </summary>
 public sealed class GoldmarkApp(SqlServerFixture sql, Installation installation, string keyDirectory,
     IDictionary<string, string?>? overrides = null) : WebApplicationFactory<Program>
@@ -50,7 +53,14 @@ public sealed class GoldmarkApp(SqlServerFixture sql, Installation installation,
 
         builder.UseEnvironment("Production");
         builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(settings));
-        builder.ConfigureServices(services => services.AddSingleton<ILogEventSink>(Logs));
+        builder.ConfigureServices(services =>
+        {
+            services.AddSingleton<ILogEventSink>(Logs);
+            if (Environment.GetEnvironmentVariable("GOLDMARK_PERF") != "1")
+            {
+                services.AddContractValidation();
+            }
+        });
     }
 
     /// <summary>A browser-like client: its own cookies (https, so __Host- cookies are kept) and anti-forgery handling.</summary>

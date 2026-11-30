@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    What CI and the tests do with the committed OpenAPI document, spec/openapi/v1.json (US-50, US-54, DEC-048):
+    a JSON Schema validator for the keywords that document uses (it refuses any other), the check of a response
+    against its operation, and the rules that say which difference between two documents breaks a client. No
+    packages and no ASP.NET Core: the checker (Goldmark.OpenApi.Check) and both test projects use it.
+  -->
+  <PropertyGroup>
+    <RootNamespace>Goldmark.OpenApi</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Goldmark.OpenApi.Check" />
+    <InternalsVisibleTo Include="Goldmark.Api.Tests" />
+    <InternalsVisibleTo Include="Goldmark.Api.IntegrationTests" />
+  </ItemGroup>
+
+</Project>

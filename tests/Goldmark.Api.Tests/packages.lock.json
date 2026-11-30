@@ -652,6 +652,9 @@
           "dbup-sqlserver": "[7.2.0, )"
         }
       },
+      "goldmark.openapi": {
+        "type": "Project"
+      },
       "Dapper": {
         "type": "CentralTransitive",
         "requested": "[2.1.89, )",

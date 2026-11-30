@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The breaking-change check of the OpenAPI document (US-54, DEC-048 item 3), run by tools/openapi/check-breaking.sh. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Goldmark.OpenApi.Check</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Goldmark.OpenApi\Goldmark.OpenApi.csproj" />
+  </ItemGroup>
+
+</Project>
