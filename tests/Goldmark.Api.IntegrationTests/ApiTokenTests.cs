@@ -59,6 +59,14 @@ public sealed class ApiTokenTests(SqlServerFixture sql)
         Assert.Equal(token.GetProperty("createdAt").GetDateTime().AddDays(90), token.GetProperty("expiresAt").GetDateTime());
         Assert.All(NotYet, p => Assert.Equal(JsonValueKind.Null, token.GetProperty(p).ValueKind));
 
+        // The 201 says where the token is, and that address answers with the token as the list has it, never its secret.
+        Assert.Equal($"/api/v1/tokens/{id:D}", created.Headers["Location"]);
+        var read = AuthScenario.Ok(await admin.GetAsync($"/api/v1/tokens/{id:D}")).Body;
+        Assert.Equal((id, "owner sync", secret[^4..], "active"), (read.GetProperty("id").GetGuid(), read.Value("name"), read.Value("lastFour"), read.Value("status")));
+        Assert.False(read.TryGetProperty("secret", out _));
+        Assert.Equal("not-found", (await admin.GetAsync($"/api/v1/tokens/{Guid.NewGuid():D}")).Code);
+        Assert.Equal(HttpStatusCode.Forbidden, (await editor.GetAsync($"/api/v1/tokens/{id:D}")).Status);
+
         // Only the secret's SHA-256 and its last four characters are kept; it is never sent again, audited or logged.
         Assert.Equal(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(secret))),
             await sql.AdminScalarAsync<string>(db, $"SELECT CONVERT(char(64), Hash, 2) FROM cmdb.ApiToken WHERE Id = '{id}';"));

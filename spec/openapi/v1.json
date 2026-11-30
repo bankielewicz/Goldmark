@@ -142,7 +142,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -239,7 +239,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -320,7 +320,7 @@
             "description": "No Content"
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -418,7 +418,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -712,7 +712,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -894,7 +894,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1154,7 +1154,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1318,7 +1318,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1434,7 +1434,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1565,7 +1565,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1704,7 +1704,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1874,7 +1874,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2057,7 +2057,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2188,7 +2188,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2350,7 +2350,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2494,7 +2494,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2603,7 +2603,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2691,7 +2691,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2781,7 +2781,7 @@
             "description": "No Content"
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2909,7 +2909,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3037,7 +3037,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3191,7 +3191,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3345,7 +3345,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3498,7 +3498,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3652,7 +3652,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3788,7 +3788,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3926,7 +3926,7 @@
             "description": "No Content"
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4113,7 +4113,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4226,7 +4226,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4348,7 +4348,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4487,7 +4487,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4621,7 +4621,7 @@
             "description": "No Content"
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4770,7 +4770,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4970,7 +4970,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5176,7 +5176,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5365,6 +5365,15 @@
         "responses": {
           "201": {
             "description": "Created",
+            "headers": {
+              "Location": {
+                "description": "The new token's address in this API.",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -5374,7 +5383,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5472,7 +5481,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5549,7 +5558,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5646,7 +5655,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5744,7 +5753,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5842,7 +5851,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6030,7 +6039,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6148,7 +6157,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6266,7 +6275,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6364,7 +6373,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6462,7 +6471,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6792,7 +6801,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6940,7 +6949,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7078,7 +7087,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7216,7 +7225,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7354,7 +7363,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7483,7 +7492,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7602,7 +7611,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7712,7 +7721,7 @@
             "description": "No Content"
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7841,7 +7850,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7970,7 +7979,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8092,7 +8101,7 @@
             "description": "No Content"
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8214,7 +8223,7 @@
             "description": "No Content"
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8720,7 +8729,7 @@
             }
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8798,6 +8807,104 @@
         ]
       }
     },
+    "/api/v1/tokens/{id}": {
+      "get": {
+        "tags": [
+          "API tokens"
+        ],
+        "summary": "API tokens: read",
+        "description": "One token as the list has it; never its secret.\n\nAccess: Signed in, with the Admin role.\n\nNo API token may call it.",
+        "operationId": "getApiToken",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTokenSummary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized: no valid session or API token, or the credentials given were wrong.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden: signed in, but not allowed to do this (a role or an API token's scope is missing, or the account can't).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests (`code` `rate-limited`): an API token's requests per minute, or the sign-in and enrolment steps' per client address.",
+            "headers": {
+              "Retry-After": {
+                "description": "How many seconds to wait before trying again.",
+                "required": true,
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
     "/api/v1/tokens/{id}/revoke": {
       "post": {
         "tags": [
@@ -8822,7 +8929,7 @@
             "description": "No Content"
           },
           "400": {
-            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "description": "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
             "content": {
               "application/problem+json": {
                 "schema": {

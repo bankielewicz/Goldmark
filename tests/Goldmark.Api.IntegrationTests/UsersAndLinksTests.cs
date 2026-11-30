@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using Goldmark.Api.IntegrationTests.Infrastructure;
@@ -229,6 +230,26 @@ public sealed class UsersAndLinksTests(SqlServerFixture sql)
     private static string[] RoleList(params string[] roles) => roles;
 
     private static string WrongCode(string code) => code.StartsWith('2') ? "3" + code[1..] : "2" + code[1..];
+
+    [Fact]
+    public async Task An_account_locked_by_failed_sign_ins_shows_when_the_lock_ends_as_a_UTC_time_ending_in_Z()
+    {
+        await using var scenario = await AuthScenario.StartAsync(sql);
+        var (admin, _) = await scenario.SetUpAsync();
+        var (_, sam) = await scenario.InviteAndAcceptAsync(admin, "sam.rivera", "Editor");
+        var client = scenario.App.Client();
+        for (var i = 0; i < 5; i++)
+        {
+            await client.PostAsync("/api/v1/auth/sign-in", new { userName = sam.UserName, password = $"wrong guess {i} here" });
+        }
+
+        var account = AuthScenario.Ok(await admin.GetAsync($"/api/v1/users/{sam.Id:D}")).Body.GetProperty("account");
+
+        Assert.Equal("locked", account.GetProperty("state").GetString());
+        var until = account.GetProperty("lockedUntil").GetString()!;
+        Assert.Matches(@"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$", until);
+        Assert.InRange(DateTimeOffset.Parse(until, CultureInfo.InvariantCulture) - DateTimeOffset.UtcNow, TimeSpan.FromMinutes(13), TimeSpan.FromMinutes(16));
+    }
 
     [Fact]
     public async Task Links_carry_the_configured_expiry_and_code_attempts()

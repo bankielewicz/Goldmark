@@ -49,8 +49,17 @@ internal static class ApiTokenEndpoints
             .WithDisplayName("API tokens: create")
             .WithName("createApiToken")
             .Produces<ApiTokenCreated>(StatusCodes.Status201Created)
+            .Headers(ApiHeaders.Location(StatusCodes.Status201Created, "token"))
             .Explain("The answer holds the token's secret, which is never sent again. 403 when the creating Admin was disabled or lost " +
                 "Admin while the request ran.");
+
+        tokens.MapGet("/{id:guid}", async (Guid id, ApiTokenStore store) => await store.FindAsync(id) is { } token ? Results.Ok(token) : NotFound())
+            .RequireAccess(AccessPolicy.Admin)
+            .WithDisplayName("API tokens: read")
+            .WithName("getApiToken")
+            .Produces<ApiTokenSummary>()
+            .Problems(StatusCodes.Status404NotFound)
+            .Explain("One token as the list has it; never its secret.");
 
         tokens.MapPost("/{id:guid}/revoke", RevokeAsync)
             .RequireAccess(AccessPolicy.Admin)
@@ -149,7 +158,7 @@ internal static class ApiTokenEndpoints
                 await audit.WriteAsync(AuditActions.TokenCreated, AuditTargetTypes.ApiToken, id,
                     new { name, scopes, expiresAt, lastFour = ApiTokenSecret.LastFour(secret) });
                 var token = (await store.FindAsync(id))!;
-                return Results.Created((string?)null, new ApiTokenCreated(token.Id, token.Name, token.LastFour, token.Scopes, token.CreatedAt,
+                return Results.Created($"/api/v1/tokens/{token.Id:D}", new ApiTokenCreated(token.Id, token.Name, token.LastFour, token.Scopes, token.CreatedAt,
                     token.CreatedBy, token.ExpiresAt, token.LastUsedAt, token.RevokedAt, token.RevokedBy, token.Status, secret));
             });
         }

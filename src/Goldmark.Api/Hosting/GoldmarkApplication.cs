@@ -140,6 +140,7 @@ internal static class GoldmarkApplication
         // credentials limit is the endpoint's, per client address, as before. Before authorization, so a refused request counts.
         app.UseRateLimiter();
         app.UseAuthorization();
+        app.UseGoldmarkUnreadableRequests();
         app.MapGoldmarkHealthEndpoints();
         app.MapGoldmarkApi();
         app.MapGoldmarkSpa();

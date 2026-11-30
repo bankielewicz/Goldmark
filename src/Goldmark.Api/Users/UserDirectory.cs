@@ -26,7 +26,7 @@ internal sealed record UserSummary(
 /// </summary>
 internal sealed record UserAccountState(
     [property: AllowedValues("active", "locked", "disabled", "invitation-pending", "invitation-expired")] string State,
-    DateTimeOffset? LockedUntil,
+    DateTime? LockedUntil,
     OpenLink? Link,
     bool PasswordResetPending);
 
@@ -174,7 +174,7 @@ internal sealed class UserDirectory(DbSession db, TimeProvider time)
             { LockoutEnd: { } end } when end > now => "locked",
             _ => "active",
         };
-        var lockedUntil = state == "locked" && row.LockoutEnd != DateTimeOffset.MaxValue ? row.LockoutEnd : null;
+        var lockedUntil = state == "locked" && row.LockoutEnd != DateTimeOffset.MaxValue ? row.LockoutEnd?.UtcDateTime : null;
         var roles = (row.Roles ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries);
         return new UserSummary(row.Id, row.UserName, row.DisplayName, [.. Roles.ForPeople.Where(r => roles.Contains(r, StringComparer.Ordinal))],
             row.TwoFactorEnrolled, new UserAccountState(state, lockedUntil, link, row.PasswordResetPending), row.LastSignInAt, row.CreatedAt,

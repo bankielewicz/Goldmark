@@ -116,6 +116,7 @@ public sealed class EndpointInventoryTests(GoldmarkFactory factory) : IClassFixt
 
             ["API tokens: list"] = ("GET", "/api/v1/tokens", AccessPolicy.Admin, null),
             ["API tokens: create"] = ("POST", "/api/v1/tokens", AccessPolicy.Admin, null),
+            ["API tokens: read"] = ("GET", "/api/v1/tokens/{id:guid}", AccessPolicy.Admin, null),
             ["API tokens: revoke"] = ("POST", "/api/v1/tokens/{id:guid}/revoke", AccessPolicy.Admin, null),
             ["API tokens: usage"] = ("GET", "/api/v1/tokens/{id:guid}/usage", AccessPolicy.Admin, null),
         };

@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using Goldmark.Api.Tests.Infrastructure;
 
@@ -7,7 +8,8 @@ namespace Goldmark.Api.Tests;
 /// An error answer is Problem Details whatever the request's <c>Accept</c> says: an error may ignore it, and a 406 would
 /// hide the real status. A script asking for CSV whose token is refused, or which is over a limit, gets the 401 or 429
 /// with its headers and the body a request for JSON gets, never an empty 500; so does an unexpected error. A token's 403
-/// and its own limit need a database: <c>ApiTokenTests</c>.
+/// and its own limit need a database: <c>ApiTokenTests</c>. A request ASP.NET Core's binding can't read is Problem Details
+/// too, where the framework alone answers a 400 without a body.
 /// </summary>
 public sealed class ProblemDetailsTests(GoldmarkFactory factory) : IClassFixture<GoldmarkFactory>
 {
@@ -70,6 +72,24 @@ public sealed class ProblemDetailsTests(GoldmarkFactory factory) : IClassFixture
         {
             Assert.Equal(json, await SendAsync(client, "GET", ThrowingGoldmarkFactory.Path, null, accept));
         }
+    }
+
+    [Theory]
+    [InlineData("{\"userName\":")] // not JSON
+    [InlineData("[1, 2]")] // JSON of another shape
+    [InlineData("\"pat.admin\"")]
+    public async Task A_request_whose_body_cannot_be_read_is_a_400_Problem_Details_that_says_so(string body)
+    {
+        using var client = factory.CreateClient();
+        using var content = new StringContent(body, Encoding.UTF8, "application/json");
+
+        using var response = await client.PostAsync(new Uri("/api/v1/auth/sign-in", UriKind.Relative), content, TestContext.Current.CancellationToken);
+        var text = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal((400, "application/problem+json"), ((int)response.StatusCode, response.Content.Headers.ContentType?.MediaType));
+        using var problem = JsonDocument.Parse(text);
+        Assert.Equal(("unreadable-request", 400), (problem.RootElement.GetProperty("code").GetString(), problem.RootElement.GetProperty("status").GetInt32()));
+        Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
     }
 
     private static async Task<Answer> SendAsync(HttpClient client, string method, string path, string? authorization, string accept)

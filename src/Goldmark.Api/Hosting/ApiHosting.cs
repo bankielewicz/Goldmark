@@ -28,6 +28,27 @@ internal static class ApiHosting
         return next(context);
     });
 
+    /// <summary>
+    /// A request ASP.NET Core can't read (a body that isn't JSON of the handler's shape, a parameter that isn't of its
+    /// type) is refused by the binding before any handler or filter runs, with a 400 that has no body. This gives that
+    /// answer Problem Details like every other error (<c>unreadable-request</c>). It goes after authorization, so it
+    /// sees only what an endpoint answered.
+    /// </summary>
+    public static IApplicationBuilder UseGoldmarkUnreadableRequests(this IApplicationBuilder app) => app.Use(async (context, next) =>
+    {
+        await next(context);
+        var response = context.Response;
+        if (response is { StatusCode: StatusCodes.Status400BadRequest, HasStarted: false, ContentType: null, ContentLength: null or 0 }
+            && context.Request.Path.StartsWithSegments("/api"))
+        {
+            await ApiProblems.Problem(StatusCodes.Status400BadRequest, UnreadableRequest,
+                "The request couldn't be read: its body isn't JSON of the expected shape, or a parameter isn't of its type.").ExecuteAsync(context);
+        }
+    });
+
+    /// <summary>The <c>code</c> of the 400 for a request the binding couldn't read.</summary>
+    public const string UnreadableRequest = "unreadable-request";
+
     public static IEndpointRouteBuilder MapGoldmarkApi(this IEndpointRouteBuilder endpoints)
     {
         var api = endpoints.MapGroup("/api/v1").AddEndpointFilter(ApiAntiforgery.FilterAsync);

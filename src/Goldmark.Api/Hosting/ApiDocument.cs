@@ -327,7 +327,7 @@ internal static class ApiDocument
     private static string ProblemDescription(int status) => status switch
     {
         StatusCodes.Status400BadRequest =>
-            "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), or a session's change came without its anti-forgery token. A request body that isn't JSON of the right shape gets a 400 without a body.",
+            "Bad request: the values aren't valid (`code` `validation`, with `errors` per field), a session's change came without its anti-forgery token, or the request couldn't be read (`code` `unreadable-request`: a body that isn't JSON of the right shape, a parameter that isn't of its type).",
         StatusCodes.Status401Unauthorized => "Unauthorized: no valid session or API token, or the credentials given were wrong.",
         StatusCodes.Status403Forbidden => "Forbidden: signed in, but not allowed to do this (a role or an API token's scope is missing, or the account can't).",
         StatusCodes.Status404NotFound => "Not found.",
