@@ -28,6 +28,8 @@
 #   "id"      the change's ID, copied from the check's output
 #   "base"    the SHA-256 of the base document it was reviewed against: `git show <base>:spec/openapi/v1.json | sha256sum`
 #             (the check prints it, with an entry to paste for every unaccepted change)
+#   "plan"    where the approved plan of the work specifies this change: the plan document and its section. A change
+#             no approved plan asked for has nothing to name here, so it isn't accepted and the pull request fails
 #   "reason"  why the owner accepts it
 #   "date"    the day of the review, yyyy-MM-dd
 # An entry only accepts the exact ID for exactly that base document, so an old entry can never accept a later change; when

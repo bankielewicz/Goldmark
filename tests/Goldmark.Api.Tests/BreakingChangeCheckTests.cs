@@ -20,7 +20,8 @@ public sealed class BreakingChangeCheckTests
     private static string Sha256(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
 
     private static string Entry(string id, string baseHash, string reason = "Reviewed: nobody read it", string date = "2026-11-30") =>
-        Q("{'id':" + System.Text.Json.JsonSerializer.Serialize(id) + ",'base':'" + baseHash + "','reason':'" + reason + "','date':'" + date + "'}");
+        Q("{'id':" + System.Text.Json.JsonSerializer.Serialize(id) + ",'base':'" + baseHash + "','plan':'the slice 9 plan, section API','reason':'" + reason
+            + "','date':'" + date + "'}");
 
     /// <summary>Runs the check on documents written to a scratch folder; <paramref name="before"/> null means the base revision has none.</summary>
     private static (int Code, string Output, string Error) Check(string? before, string after, string accepted = "[]")
@@ -68,7 +69,8 @@ public sealed class BreakingChangeCheckTests
         Assert.Equal(1, code);
         var line = Assert.Single(output.Split('\n'), l => l.StartsWith("BREAKING\t", StringComparison.Ordinal));
         Assert.Equal(["BREAKING", RemovedId], line.Split('\t')[..2]);
-        Assert.Contains($"\"id\": \"{RemovedId}\", \"base\": \"{Sha256(Before)}\"", output, StringComparison.Ordinal);
+        Assert.Contains($"\"id\": \"{RemovedId}\", \"base\": \"{Sha256(Before)}\", \"plan\": \"\", \"reason\": \"\", \"date\": \"\"", output, StringComparison.Ordinal);
+        Assert.Contains("must be specified in the approved plan of the work before it is built", output, StringComparison.Ordinal);
         Assert.Contains("1 breaking change(s) not accepted", error, StringComparison.Ordinal);
     }
 
@@ -78,7 +80,7 @@ public sealed class BreakingChangeCheckTests
         var (code, output, error) = Check(Before, After, "[" + Entry(RemovedId, Sha256(Before)) + "]");
 
         Assert.Equal(0, code);
-        Assert.Contains($"accepted {RemovedId} (Reviewed: nobody read it, 2026-11-30)", output, StringComparison.Ordinal);
+        Assert.Contains($"accepted {RemovedId} (plan: the slice 9 plan, section API; Reviewed: nobody read it, 2026-11-30)", output, StringComparison.Ordinal);
         Assert.DoesNotContain("BREAKING", output, StringComparison.Ordinal);
         Assert.Equal("", error);
     }
@@ -146,20 +148,25 @@ public sealed class BreakingChangeCheckTests
     }
 
     [Theory]
-    [InlineData("not-an-array", "{}")]
-    [InlineData("a_string", "\"x\"")]
-    [InlineData("a_member_that_is_not_part_of_the_format", "[{\"id\":\"x\",\"base\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"reason\":\"r\",\"date\":\"2026-11-30\",\"by\":\"me\"}]")]
-    [InlineData("no_reason", "[{\"id\":\"x\",\"base\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"date\":\"2026-11-30\"}]")]
-    [InlineData("an_empty_reason", "[{\"id\":\"x\",\"base\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"reason\":\" \",\"date\":\"2026-11-30\"}]")]
-    [InlineData("a_base_that_is_not_a_hash", "[{\"id\":\"x\",\"base\":\"abc\",\"reason\":\"r\",\"date\":\"2026-11-30\"}]")]
-    [InlineData("a_date_that_is_not_one", "[{\"id\":\"x\",\"base\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"reason\":\"r\",\"date\":\"30.11.2026\"}]")]
-    [InlineData("not_json", "[")]
-    public void An_accepted_list_that_is_not_in_the_format_is_refused(string because, string accepted)
+    [InlineData("{}", "the accepted list must be a JSON array of entries")]
+    [InlineData("\"x\"", "the accepted list must be a JSON array of entries")]
+    [InlineData("[7]", "accepted entry 0 must be an object")]
+    [InlineData("[{'id':'x','base':'ZERO','plan':'p','reason':'r','date':'2026-11-30','by':'me'}]", "accepted entry 0 has the member 'by', which isn't part of the format (id, base, plan, reason, date)")]
+    [InlineData("[{'base':'ZERO','plan':'p','reason':'r','date':'2026-11-30'}]", "accepted entry 0 needs 'id' as a non-empty string")]
+    [InlineData("[{'id':'x','base':'ZERO','reason':'r','date':'2026-11-30'}]", "accepted entry 0 needs 'plan' as a non-empty string")]
+    [InlineData("[{'id':'x','base':'ZERO','plan':' ','reason':'r','date':'2026-11-30'}]", "accepted entry 0 needs 'plan' as a non-empty string")]
+    [InlineData("[{'id':'x','base':'ZERO','plan':7,'reason':'r','date':'2026-11-30'}]", "accepted entry 0 needs 'plan' as a non-empty string")]
+    [InlineData("[{'id':'x','base':'ZERO','plan':'p','date':'2026-11-30'}]", "accepted entry 0 needs 'reason' as a non-empty string")]
+    [InlineData("[{'id':'x','base':'ZERO','plan':'p','reason':' ','date':'2026-11-30'}]", "accepted entry 0 needs 'reason' as a non-empty string")]
+    [InlineData("[{'id':'x','base':'abc','plan':'p','reason':'r','date':'2026-11-30'}]", "accepted entry 0: 'base' must be the SHA-256 of the base document, 64 lower-case hex digits")]
+    [InlineData("[{'id':'x','base':'ZERO','plan':'p','reason':'r','date':'30.11.2026'}]", "accepted entry 0: 'date' must be a date as yyyy-MM-dd")]
+    [InlineData("[", "the accepted list is not valid JSON")]
+    public void An_accepted_list_that_is_not_in_the_format_is_refused_for_what_is_wrong_with_it(string accepted, string because)
     {
-        var (code, _, error) = Check(Before, Before, accepted);
+        var (code, _, error) = Check(Before, Before, Q(accepted).Replace("ZERO", new string('0', 64), StringComparison.Ordinal));
 
-        Assert.True(code == 2, because);
-        Assert.Contains("accepted", error, StringComparison.Ordinal);
+        Assert.Equal(2, code);
+        Assert.Contains("check-breaking: " + because, error, StringComparison.Ordinal);
     }
 
     [Fact]

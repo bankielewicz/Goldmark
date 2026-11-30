@@ -72,7 +72,7 @@ internal static class BreakingChangeCheck
             }
             else
             {
-                output.WriteLine($"check-breaking: accepted {change.Id} ({entry.Reason}, {entry.Date})");
+                output.WriteLine($"check-breaking: accepted {change.Id} (plan: {entry.Plan}; {entry.Reason}, {entry.Date})");
             }
         }
 
@@ -99,10 +99,11 @@ internal static class BreakingChangeCheck
             output.WriteLine($"BREAKING\t{change.Id}\t{change.Message}");
         }
 
-        output.WriteLine("check-breaking: to accept a change after review, add an entry like these (with your reason and the review's date) to spec/openapi/accepted-breaking-changes.json:");
+        output.WriteLine("check-breaking: a change to v1 that this check names must be specified in the approved plan of the work before it is built.");
+        output.WriteLine("check-breaking: to accept one after the owner's review, add an entry like these (naming where the plan specifies it, the owner's reason and the review's date) to spec/openapi/accepted-breaking-changes.json:");
         foreach (var change in unaccepted)
         {
-            output.WriteLine($"  {{\"id\": {JsonSerializer.Serialize(change.Id, Readable)}, \"base\": \"{baseHash}\", \"reason\": \"\", \"date\": \"\"}}");
+            output.WriteLine($"  {{\"id\": {JsonSerializer.Serialize(change.Id, Readable)}, \"base\": \"{baseHash}\", \"plan\": \"\", \"reason\": \"\", \"date\": \"\"}}");
         }
 
         error.WriteLine($"check-breaking: FAIL: {unaccepted.Count} breaking change(s) not accepted");

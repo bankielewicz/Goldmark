@@ -6,14 +6,16 @@ namespace Goldmark.OpenApi.Breaking;
 
 /// <summary>
 /// One breaking change the owner reviewed and accepted: its ID as the check prints it, the SHA-256 of the base document
-/// (lower-case hex of the file's bytes) it was reviewed against, the reason, and the date of the review (yyyy-MM-dd).
+/// (lower-case hex of the file's bytes) it was reviewed against, where the approved plan of the work specifies the
+/// change, the reason, and the date of the review (yyyy-MM-dd). A change to the API that no approved plan asked for
+/// has no plan to name, so it can't be accepted and the pull request fails (the owner, DEC-048 item 12).
 /// </summary>
-internal sealed record AcceptedChange(string Id, string Base, string Reason, string Date);
+internal sealed record AcceptedChange(string Id, string Base, string Plan, string Reason, string Date);
 
-/// <summary>Reads <c>spec/openapi/accepted-breaking-changes.json</c>: a JSON array of <see cref="AcceptedChange"/> objects with exactly the members <c>id</c>, <c>base</c>, <c>reason</c> and <c>date</c>.</summary>
+/// <summary>Reads <c>spec/openapi/accepted-breaking-changes.json</c>: a JSON array of <see cref="AcceptedChange"/> objects with exactly the members <c>id</c>, <c>base</c>, <c>plan</c>, <c>reason</c> and <c>date</c>.</summary>
 internal static partial class AcceptedChanges
 {
-    private static readonly string[] Members = ["id", "base", "reason", "date"];
+    private static readonly string[] Members = ["id", "base", "plan", "reason", "date"];
 
     [GeneratedRegex("^[0-9a-f]{64}$")]
     private static partial Regex Sha256Pattern();
@@ -65,7 +67,7 @@ internal static partial class AcceptedChanges
 
         foreach (var member in element.EnumerateObject().Where(m => !Members.Contains(m.Name, StringComparer.Ordinal)))
         {
-            throw new CheckInputException($"{where} has the member '{member.Name}', which isn't part of the format (id, base, reason, date)");
+            throw new CheckInputException($"{where} has the member '{member.Name}', which isn't part of the format (id, base, plan, reason, date)");
         }
 
         string Text(string name) =>
@@ -73,7 +75,7 @@ internal static partial class AcceptedChanges
                 ? value.GetString()!
                 : throw new CheckInputException($"{where} needs '{name}' as a non-empty string");
 
-        var entry = new AcceptedChange(Text("id"), Text("base"), Text("reason"), Text("date"));
+        var entry = new AcceptedChange(Text("id"), Text("base"), Text("plan"), Text("reason"), Text("date"));
         if (!Sha256Pattern().IsMatch(entry.Base))
         {
             throw new CheckInputException($"{where}: 'base' must be the SHA-256 of the base document, 64 lower-case hex digits");
