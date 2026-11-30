@@ -2721,8 +2721,8 @@ smoke test, with a rotation check added, passes (Playwright 10/10).
   Deprecation/Sunset, `docs/integration/api-stability.md`; `/api/v1/health` decision; the CI partial save, PATCH
   (#48, DEC-044 item 11)", done when "US-06/54; US-50 infrastructure …; CI fails on an unreviewed breaking OpenAPI
   diff; #48 closed" (screen 18). Issue #35 (strict ISO 8601 times in the audit API) belongs here too (DEC-041 item 7,
-  DEC-044 item 5). Items 1 to 8 (2026-11-22) and 9 to 11 (2026-11-23) are the owner's, each by AskQuestion with the
-  options as asked; the rest were settled without asking, each with its reason, and are the owner's to change in
+  DEC-044 item 5). Items 1 to 8 (2026-11-22), 9 to 11 (2026-11-23) and 12 to 14 (2026-11-30) are the owner's, each by
+  AskQuestion with the options as asked; the rest were settled without asking, each with its reason, and are the owner's to change in
   review.
 - **1. The OpenAPI document is built from the endpoints** (owner: "A. Microsoft's OpenAPI package
   (Microsoft.AspNetCore.OpenApi 10.0.15, MIT) builds it from the endpoints; a test renders it and fails when it
@@ -2785,6 +2785,34 @@ smoke test, with a rotation check added, passes (Playwright 10/10).
   Notes: "TagPicker (Actor)"); a relationship's History entry with who on a second line (board 47; board 38 draws
   one line). `docs/design/screens/slice-8/README.md` lists them under "As built". Rejected: B, rebuild them to the
   drawings.
+- **12. A change to the API is specified in the approved plan, or the pull request fails** (owner, asked whether a
+  new allowed value in a response should fail the check, in their own words: "In the plan document generated via the /html-plan workflow, the planning agent must specificy the enhancement requirement for the CI check otherwise, the PR is to fail. this prevents the "bull in a china shop" behavior with any developer not following the API architecture documentation that has been approved.").
+  So the check stays as strict as it was built: a new allowed value in a response list fails it, as a removal
+  does (asked with the example of slice 13's `ingest:write` scope). And for the three other rules stricter than
+  "not an addition" (a response value that may now be null, a changed default of a request parameter, a number's
+  format going from int32 to int64): "B. All three fail, as built". What the check names passes only with an
+  entry in `spec/openapi/accepted-breaking-changes.json`, and an entry now has a required member `plan`: where the
+  approved plan of the work (the `/html-plan` document) specifies the change. A change no approved plan asked for
+  has nothing to name there, so nobody can accept it in passing. The `plan` member is how this slice reads the
+  owner's words; the check can require that a plan is named, not that the plan says so, which the owner's review
+  of the entry settles. HANDOFF rule 9. Rejected: A, a new response value passes as an addition (recommended, on
+  US-54's "new event types"); for the three rules, A (a request widened to int64 passes) and C (none fail).
+- **13. An audit log row that wraps at 1440 px stays with issue #87** (owner: "A. Leave it to issue #87
+  (Recommended)"). Board 45 draws a token's row on one line at 1440 px; as built the Actor cell wraps there (the
+  badge above the name) and the Affected cell probably does, because Fluent's table gives every column the same
+  width where the board's sizes them to their content. People's and CIs' rows wrap the same way since slice 4. The
+  browser test measures the 6 px gaps in a 1920 px window. Rejected: B, set widths for the audit table's Actor and
+  Affected columns in this PR.
+- **14. Three inconsistencies of the API are fixed in this slice** (owner: "B. Fix (b) in this PR"; the two new
+  board differences and the dark-mode hover contrast are deferred: a comment on #87 and a new issue). A request
+  that ASP.NET Core's binding can't read (a body that isn't JSON of the handler's shape) was a 400 without a body
+  and is now Problem Details with code `unreadable-request`, written after the endpoint answers
+  (`UseGoldmarkUnreadableRequests`), so the tests' check needs no allowance for it; ASP.NET Core answers that 400
+  in every environment (`ThrowOnBadRequest` off), since in Development, where `dotnet run` starts, it would throw
+  instead and the developer error page would answer. `POST /api/v1/tokens` answers
+  201 with `Location`, and `GET /api/v1/tokens/{id}` (Admin, never a token) answers there with the token as the
+  list has it, since a `Location` that nothing answers would be worse than none. A locked account's `lockedUntil`
+  ends in `Z` like every other time. Rejected: A, defer all three to an issue; C, list them in the PR only.
 - **Settled without asking, open to veto:**
   - *A token request needs no anti-forgery token.* NFR-SEC-2 asks for it on cookie-authenticated changes; a
     browser never sends an `Authorization` header across sites by itself, so a request that presents a bearer
@@ -2822,3 +2850,60 @@ smoke test, with a rotation check added, passes (Playwright 10/10).
   - *PATCH refuses a member it doesn't know* (400 with `UnknownField` for that member) rather than ignoring it,
     since a misspelt field would otherwise change nothing without a word; a body sent as anything but
     `application/merge-patch+json` is 415 `unsupported-media-type` with `Accept-Patch`.
+  - *PATCH's `null` for a name the type doesn't have is refused* (`UnknownAttribute`), a wrongly cased name
+    included, as PUT refuses it: the merge keeps the `null` and PUT's check judges it, so it clears a defined
+    attribute and refuses a required one. Before, such a `null` was dropped and the request changed nothing without
+    a word (found by the review of parts A and B).
+  - *Every error answer is Problem Details whatever the request's `Accept` says*
+    (`Hosting/AnyAcceptProblemDetailsWriter`, registered after `AddProblemDetails()`): ASP.NET Core's own writer
+    refuses a request that accepts only `text/csv`, so a script asking the graph export for CSV with an expired
+    token, or past its limit, got an empty 500 without `WWW-Authenticate` or `Retry-After` (same review).
+  - *One lock order for a token and its creator's account* (item 8): creating a token, and revoking one by hand,
+    take the creator's account row under the update lock that the count of enabled Admins takes before they touch
+    the token's row, so each queues with a disable or a removal of Admin instead of deadlocking with it. A token
+    that the change revoked meanwhile is answered as one revoked already (409 `not-active`). Both deadlocks were
+    reproduced in tests first; the losing request had answered 500.
+  - *"At most 365 days" counts whole days* (item 5): a custom date 365 days ahead lasts to the end of that day in
+    UTC, a little under 366 days (the Notes board's item 5).
+  - *The document isn't served.* `spec/openapi/v1.json` in the repository is the published document; no endpoint
+    is added, so the endpoint inventory and `docs/security/endpoint-access.md` don't change. It holds nothing of
+    one installation or one run (no host, no time), is the same bytes rendered on Linux and on Windows, and
+    describes every routed endpoint but the two catch-alls and the SPA shell, which `ApiDocument.Excluded` names
+    and a test checks.
+  - *What a handler's signature shows comes from the handler; the rest is declared beside it.* Handlers answer
+    with named records where they answered with anonymous objects (the JSON is unchanged), and `ApiContract`'s
+    `Problems`, `Headers`, `IfMatch`, `Query`, `Body`, `Or` and `Explain` declare what a signature can't show.
+    What every endpoint shares comes from its metadata: 401 and 403 on a protected one, 400 on a change or a
+    request with a body, 429 and 500 everywhere, the security schemes from its access policy and token scope, and
+    `deprecated` with its headers from `EndpointDeprecation`. Every operation has an explicit `operationId`.
+  - *The published schemas stay open and the tests' check is closed.* The document adds no
+    `additionalProperties: false`, since a client must tolerate added members (US-54); the tests refuse a member
+    the schema doesn't declare, so the document can't lag behind the API.
+  - *Problem Details is one schema, and its `code` has no list of values:* new codes arrive with new features.
+    Where the document does list a response member's values (an outcome, a kind, a state), a new value fails the
+    check (item 12).
+  - *The validator* (item 2) is `tools/openapi/Goldmark.OpenApi` (no packages, no ASP.NET Core): the keywords the
+    document uses (`type`, `enum`, `properties`, `required`, `additionalProperties`, `items`, `anyOf`, `oneOf`,
+    `$ref` to a component, `format` for `date`, `date-time`, `decimal`, `int32`, `int64` and `uuid`, `maxLength`,
+    `minimum`, `maximum`) and nothing else. It refuses a document with any other keyword, format, reference or
+    response construct when it reads it, naming the pointer. Both test hosts check every response of a routed
+    endpoint with it (`tests/Shared/ContractValidation.cs`, the same file compiled into both test projects): the
+    operation, the status, the media type, the body, the required headers. A response that breaks the document
+    fails the request that got it. A test's own endpoint is marked `OutsideTheContract`, and the measured runs of
+    `PerformanceTests` go without the check so it isn't in their times.
+  - *The checker* (item 3) is the same library's `Breaking/` with the console `tools/openapi/Goldmark.OpenApi.Check`
+    and `tools/openapi/check-breaking.sh <base-revision>`, run by CI's .NET job against the pull request's base
+    (a push's previous head). Each breaking change has a stable ID; `spec/openapi/accepted-breaking-changes.json`
+    accepts one by its ID for one base document (its SHA-256), naming the plan that specifies it (item 12), with
+    the owner's reason and the date, so an entry can't accept a later change. A change in a schema many operations share is one finding. It refuses a
+    construct it doesn't understand (exit 2) instead of passing.
+  - *v1 stays for "at least two minor releases" after v2 ships,* as US-54 says, in
+    `docs/integration/api-stability.md`. The brief the document was first built from said 12 months, which no
+    requirement or decision does.
+  - *Found by checking every response against the document:* the audit list's 400 for a filter that isn't valid
+    wasn't declared; a nullable raw-JSON member (an audit entry's `details`) was described as "null or anything",
+    which a null matches twice; PUT's `attributes` had no schema. All three were faults of the document, not of
+    the API, and are fixed in it.
+  - *Known and left:* a request whose `Content-Type` isn't JSON, or that has no body, to an operation that takes
+    a JSON body matches no endpoint and gets the API's 404 where a 415 would say more; on screen 18's usage panel
+    and in the audit log a custom CI type shows the generic icon, since the type catalog isn't loaded there.

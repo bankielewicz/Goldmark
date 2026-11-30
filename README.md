@@ -294,6 +294,8 @@ tests/smoke/              Compose smoke test (real containers + browser)
 tests/windows/            Windows service smoke test, SQL Server Express and test-certificate setup (CI)
 tests/sql-gate/           proves non-constant SQL to DbSession fails the build (NFR-SEC-3)
 tools/common-passwords/   rebuilds the bundled common-password list from its pinned source
+tools/openapi/            the OpenAPI document's update script, response validator and breaking-change check
+spec/openapi/             v1.json, the API's OpenAPI 3.1 document, and the accepted breaking changes
 web/                      React + TypeScript + Vite SPA, browser-only; dependency policy
 deploy/                   docker-compose.yml (bundled SQL Server), docker-compose.external-sql.yml,
                           .env.example, SQL Server scripts; windows/: the service installer, uninstall,
@@ -302,8 +304,8 @@ docs/                     PRD, decisions, design system and screens, operations,
 ```
 
 Other projects from the PRD's proposed layout (`Goldmark.Core`, `.Data`,
-`.Jobs`, `.Contracts`, `collectors/`, `spec/`) are added by the slices that
-need them.
+`.Jobs`, `.Contracts`, `collectors/`, the rest of `spec/`) are added by the
+slices that need them.
 
 ## Security
 
