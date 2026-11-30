@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Goldmark.Api.Data;
@@ -5,7 +6,8 @@ using Goldmark.Api.Data;
 namespace Goldmark.Api.Inventory;
 
 /// <summary>A CI at one end of a relationship.</summary>
-internal sealed record RelationshipEnd(Guid Id, string Name, string Type, string LifecycleState);
+internal sealed record RelationshipEnd(Guid Id, string Name, string Type,
+    [property: AllowedValues(LifecycleStates.Active, LifecycleStates.Retired)] string LifecycleState);
 
 /// <summary>
 /// A relationship as screen 5's Relationships tab and panel show it (DEC-046): <c>From</c> is the dependent, <c>To</c>

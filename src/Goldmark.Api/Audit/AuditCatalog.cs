@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace Goldmark.Api.Audit;
 
 /// <summary>
@@ -93,4 +95,5 @@ internal static class AuditCatalog
     public static AuditActionInfo Describe(string code) => Find(code) ?? new AuditActionInfo(code, "Other", code, Succeeded);
 }
 
-internal sealed record AuditActionInfo(string Code, string Group, string Label, string Outcome);
+internal sealed record AuditActionInfo(string Code, string Group, string Label,
+    [property: AllowedValues(AuditCatalog.Succeeded, AuditCatalog.Failed, AuditCatalog.Blocked)] string Outcome);

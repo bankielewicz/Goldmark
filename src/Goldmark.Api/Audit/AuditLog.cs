@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -221,8 +223,13 @@ internal sealed class AuditLog(DbSession db)
         string? TargetTokenName);
 }
 
-internal sealed record AuditEntry(long Id, DateTime At, AuditParty Actor, string Action, string Label, string Outcome, AuditParty? Target,
-    string? Ip, JsonElement? Details);
+internal sealed record AuditEntry(long Id, DateTime At, AuditParty Actor,
+    [property: Description("The action's code, as in GET /api/v1/audit/catalog; later versions add codes.")] string Action,
+    string Label,
+    [property: AllowedValues(AuditCatalog.Succeeded, AuditCatalog.Failed, AuditCatalog.Blocked)] string Outcome,
+    AuditParty? Target,
+    string? Ip,
+    [property: Description("What the action recorded, as JSON; its shape depends on the action.")] JsonElement? Details);
 
 /// <summary>
 /// Who acted, or what it was about: a person (a removed account is <c>Removed</c>), a CI (<c>Name</c>,
@@ -231,7 +238,16 @@ internal sealed record AuditEntry(long Id, DateTime At, AuditParty Actor, string
 /// relationship (<c>Id</c>, <c>Name</c> as "from type to"; slice 6), or an API token (<c>Id</c>, <c>Name</c>; type
 /// <c>Token</c> as actor, <c>ApiToken</c> as what an entry is about; slice 8).
 /// </summary>
-internal sealed record AuditParty(string Type, Guid? Id, string? UserName, string? DisplayName, bool Removed, string? Name = null, string? CiType = null,
+internal sealed record AuditParty(
+    [property: Description("User, System, Anonymous or Token for who acted; User, Ci, CiType, RelationshipType, Relationship or ApiToken " +
+        "for what an entry is about. Later versions add types.")]
+    string Type,
+    Guid? Id,
+    string? UserName,
+    string? DisplayName,
+    bool Removed,
+    string? Name = null,
+    string? CiType = null,
     int? Number = null);
 
 /// <summary>The non-person things an entry can be about (<c>TargetType</c>), from slice 5; relationships from slice 6, API tokens from slice 8.</summary>

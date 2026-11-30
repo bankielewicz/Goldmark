@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 using Goldmark.Api.Audit;
 using Goldmark.Api.Data;
@@ -12,8 +13,10 @@ internal sealed record ApiTokenPerson(Guid Id, string Name, string UserName);
 /// An API token as screen 18 lists it (US-06, DEC-048), never with its secret. <c>Status</c> is <c>revoked</c>,
 /// <c>expired</c> or <c>active</c>, judged by the database's clock as every moment Goldmark stores (DEC-047 item 2).
 /// </summary>
-internal sealed record ApiTokenSummary(Guid Id, string Name, string LastFour, IReadOnlyList<string> Scopes, DateTime CreatedAt,
-    ApiTokenPerson CreatedBy, DateTime ExpiresAt, DateTime? LastUsedAt, DateTime? RevokedAt, ApiTokenPerson? RevokedBy, string Status);
+internal sealed record ApiTokenSummary(Guid Id, string Name, string LastFour,
+    [property: AllowedValues(TokenScopes.CisRead, TokenScopes.CisWrite, TokenScopes.RelationshipsRead, TokenScopes.RelationshipsWrite)] IReadOnlyList<string> Scopes,
+    DateTime CreatedAt, ApiTokenPerson CreatedBy, DateTime ExpiresAt, DateTime? LastUsedAt, DateTime? RevokedAt, ApiTokenPerson? RevokedBy,
+    [property: AllowedValues(ApiTokenStatuses.Active, ApiTokenStatuses.Expired, ApiTokenStatuses.Revoked)] string Status);
 
 /// <summary>A token a request presents that is active now: its ID, name and scopes.</summary>
 internal sealed record ActiveApiToken(Guid Id, string Name, IReadOnlyList<string> Scopes);

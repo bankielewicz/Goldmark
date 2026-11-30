@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using Goldmark.Api.Audit;
 using Goldmark.Api.Data;
@@ -22,34 +23,66 @@ internal static class AccountEndpoints
 
         api.MapGet("/account/two-factor", StatusAsync)
             .RequireAccess(AccessPolicy.SignedIn)
-            .WithDisplayName("Account: two-factor status");
+            .WithDisplayName("Account: two-factor status")
+            .WithName("getTwoFactorStatus")
+            .Produces<TwoFactorStatus>();
 
         account.MapPost("/recovery-codes", NewRecoveryCodesAsync)
             .RequireAccess(AccessPolicy.SignedIn)
             .RequireRateLimiting(RateLimits.Credentials)
-            .WithDisplayName("Account: new recovery codes");
+            .WithDisplayName("Account: new recovery codes")
+            .WithName("newRecoveryCodes")
+            .Produces<NewRecoveryCodes>()
+            .Explain("Confirmed with the password and an authenticator code. The new codes replace the old ones and are shown this once.");
 
         account.MapPost("/authenticator", StartNewAuthenticatorAsync)
             .RequireAccess(AccessPolicy.SignedIn)
             .RequireRateLimiting(RateLimits.Credentials)
-            .WithDisplayName("Account: start a new authenticator");
+            .WithDisplayName("Account: start a new authenticator")
+            .WithName("startNewAuthenticator")
+            .Produces<NewAuthenticatorStarted>()
+            .Explain("Confirmed with the password and an authenticator code or a recovery code; starts the enrolment cookie, whose " +
+                "authenticator steps (POST /api/v1/enrolment/authenticator) come next.");
 
         account.MapPost("/authenticator/verify", VerifyNewAuthenticatorAsync)
             .RequireAccess(AccessPolicy.SignedIn)
             .RequireRateLimiting(RateLimits.Credentials)
-            .WithDisplayName("Account: verify the new authenticator");
+            .WithDisplayName("Account: verify the new authenticator")
+            .WithName("verifyNewAuthenticator")
+            .Produces<AuthenticatorChanged>()
+            .Problems(StatusCodes.Status409Conflict)
+            .Explain("Installs the new authenticator; every other session ends.");
 
         api.MapPost("/account/password", ChangePasswordAsync)
             .RequireAccess(AccessPolicy.SignedIn)
             .RequireRateLimiting(RateLimits.Credentials)
-            .WithDisplayName("Account: change password");
+            .WithDisplayName("Account: change password")
+            .WithName("changePassword")
+            .Produces<PasswordChanged>()
+            .Explain("Every other session ends; this one continues.");
 
         return account;
     }
 
-    internal sealed record ConfirmRequest(string? Password, string? Code, string? RecoveryCode);
+    /// <summary>The password, and an authenticator code or else a recovery code (where a recovery code is accepted).</summary>
+    internal sealed record ConfirmRequest(string? Password, string? Code = null, string? RecoveryCode = null);
 
     internal sealed record ChangePasswordRequest(string? CurrentPassword, string? NewPassword);
+
+    /// <summary>Whether two-factor is set up, since when, and how many of the recovery codes are left.</summary>
+    internal sealed record TwoFactorStatus(bool Enabled, DateTime? SetUpAt, int RecoveryCodesRemaining, int RecoveryCodesTotal);
+
+    /// <summary>The new recovery codes, shown only this once.</summary>
+    internal sealed record NewRecoveryCodes(IReadOnlyList<string> RecoveryCodes);
+
+    /// <summary>Confirmed: the new authenticator's steps come next.</summary>
+    internal sealed record NewAuthenticatorStarted([property: AllowedValues("authenticator")] string Next);
+
+    /// <summary>The new authenticator is installed; the session continues as this person.</summary>
+    internal sealed record AuthenticatorChanged(AuthEndpoints.SessionUser User);
+
+    /// <summary>The password is changed; how many other sessions ended.</summary>
+    internal sealed record PasswordChanged(int OtherSessionsEnded);
 
     /// <summary>
     /// The person's own password change (ASVS 5.0 6.2.2 and 6.2.3; DEC-042): the current password (a wrong
@@ -96,20 +129,15 @@ internal static class AccountEndpoints
             // The new security stamp goes into this session's stored ticket in the same transaction, so it stays valid.
             await context.SignInAsync(AuthSchemes.Session, AuthSetup.StoredSessionPrincipal(user),
                 new AuthenticationProperties { IsPersistent = false, AllowRefresh = false });
-            return Results.Ok(new { otherSessionsEnded = ended });
+            return Results.Ok(new PasswordChanged(ended));
         });
     }
 
     private static async Task<IResult> StatusAsync(HttpContext context, GoldmarkUserManager users)
     {
         var user = await SignedInUserAsync(context, users);
-        return Results.Ok(new
-        {
-            enabled = user.HasAuthenticator,
-            setUpAt = user.AuthenticatorSetUpAt,
-            recoveryCodesRemaining = await users.CountRecoveryCodesAsync(user),
-            recoveryCodesTotal = EnrolmentEndpoints.RecoveryCodeCount,
-        });
+        return Results.Ok(new TwoFactorStatus(user.HasAuthenticator, user.AuthenticatorSetUpAt, await users.CountRecoveryCodesAsync(user),
+            EnrolmentEndpoints.RecoveryCodeCount));
     }
 
     private static async Task<IResult> NewRecoveryCodesAsync(ConfirmRequest request, HttpContext context, GoldmarkUserManager users,
@@ -126,7 +154,7 @@ internal static class AccountEndpoints
             var codes = await users.GenerateNewTwoFactorRecoveryCodesAsync(user, EnrolmentEndpoints.RecoveryCodeCount)
                 ?? throw new InvalidOperationException("No recovery codes.");
             await audit.WriteAsync(AuditActions.RecoveryCodesRegenerated, "User", user.Id);
-            return Results.Ok(new { recoveryCodes = codes });
+            return Results.Ok(new NewRecoveryCodes([.. codes]));
         });
     }
 
@@ -157,7 +185,7 @@ internal static class AccountEndpoints
 
         await new EnrolmentState(EnrolmentKind.ChangeAuthenticator, user.Id, SecurityStamp: user.SecurityStamp, PasswordVerified: true)
             .SaveAsync(context);
-        return Results.Ok(new { next = "authenticator" });
+        return Results.Ok(new NewAuthenticatorStarted("authenticator"));
     }
 
     /// <summary>
@@ -197,7 +225,7 @@ internal static class AccountEndpoints
         });
 
         await EnrolmentState.EndAsync(context);
-        return Results.Ok(new { user = AuthEndpoints.Describe(AuthSetup.SessionPrincipal(user, await users.GetRolesAsync(user))) });
+        return Results.Ok(new AuthenticatorChanged(AuthEndpoints.Describe(AuthSetup.SessionPrincipal(user, await users.GetRolesAsync(user)))!));
     }
 
     /// <summary>

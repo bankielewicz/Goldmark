@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using Goldmark.Api.Audit;
 using Goldmark.Api.Auth;
 using Goldmark.Api.Data;
@@ -9,7 +10,8 @@ using Microsoft.Data.SqlClient;
 namespace Goldmark.Api.Tokens;
 
 /// <summary>One entry of a token's usage: what it did, and to what, as the audit log records it.</summary>
-internal sealed record ApiTokenUse(long Id, DateTime At, string Action, string Label, string Outcome, ApiTokenUseTarget? Target);
+internal sealed record ApiTokenUse(long Id, DateTime At, string Action, string Label,
+    [property: AllowedValues(AuditCatalog.Succeeded, AuditCatalog.Failed, AuditCatalog.Blocked)] string Outcome, ApiTokenUseTarget? Target);
 
 /// <summary>
 /// What an entry of a token's usage is about: its audit target type (<c>Ci</c>, <c>Relationship</c>, <c>ApiToken</c>…), ID and
@@ -36,27 +38,52 @@ internal static class ApiTokenEndpoints
     {
         var tokens = api.MapGroup("/tokens");
 
-        api.MapGet("/tokens", async (ApiTokenStore store) => Results.Ok(new { tokens = await store.ListAsync() }))
+        api.MapGet("/tokens", async (ApiTokenStore store) => Results.Ok(new ApiTokenList(await store.ListAsync())))
             .RequireAccess(AccessPolicy.Admin)
-            .WithDisplayName("API tokens: list");
+            .WithDisplayName("API tokens: list")
+            .WithName("listApiTokens")
+            .Produces<ApiTokenList>();
 
         api.MapPost("/tokens", CreateAsync)
             .RequireAccess(AccessPolicy.Admin)
-            .WithDisplayName("API tokens: create");
+            .WithDisplayName("API tokens: create")
+            .WithName("createApiToken")
+            .Produces<ApiTokenCreated>(StatusCodes.Status201Created)
+            .Explain("The answer holds the token's secret, which is never sent again. 403 when the creating Admin was disabled or lost " +
+                "Admin while the request ran.");
 
         tokens.MapPost("/{id:guid}/revoke", RevokeAsync)
             .RequireAccess(AccessPolicy.Admin)
-            .WithDisplayName("API tokens: revoke");
+            .WithDisplayName("API tokens: revoke")
+            .WithName("revokeApiToken")
+            .Produces(StatusCodes.Status204NoContent)
+            .Problems(StatusCodes.Status404NotFound, StatusCodes.Status409Conflict)
+            .Explain("Its next request is refused (401). 409 `not-active` for a token revoked or expired already.");
 
         tokens.MapGet("/{id:guid}/usage", UsageAsync)
             .RequireAccess(AccessPolicy.Admin)
-            .WithDisplayName("API tokens: usage");
+            .WithDisplayName("API tokens: usage")
+            .WithName("getApiTokenUsage")
+            .Produces<ApiTokenUsage>()
+            .Problems(StatusCodes.Status404NotFound);
 
         return tokens;
     }
 
     /// <summary>A new token: its name, its scopes, and either <c>expiresInDays</c> (30, 90 or 180) or <c>expiresOn</c> (<c>yyyy-MM-dd</c>).</summary>
-    internal sealed record CreateRequest(string? Name, IReadOnlyList<string?>? Scopes, int? ExpiresInDays, string? ExpiresOn);
+    internal sealed record CreateRequest(string? Name, IReadOnlyList<string?>? Scopes, int? ExpiresInDays = null, string? ExpiresOn = null);
+
+    /// <summary>The API tokens, newest first.</summary>
+    internal sealed record ApiTokenList(IReadOnlyList<ApiTokenSummary> Tokens);
+
+    /// <summary>A token just created, as the list shows it, with its <c>Secret</c>: the only time the secret is sent.</summary>
+    internal sealed record ApiTokenCreated(Guid Id, string Name, string LastFour, [property: AllowedValues(TokenScopes.CisRead, TokenScopes.CisWrite,
+            TokenScopes.RelationshipsRead, TokenScopes.RelationshipsWrite)] IReadOnlyList<string> Scopes, DateTime CreatedAt, ApiTokenPerson CreatedBy,
+        DateTime ExpiresAt, DateTime? LastUsedAt, DateTime? RevokedAt, ApiTokenPerson? RevokedBy,
+        [property: AllowedValues(ApiTokenStatuses.Active, ApiTokenStatuses.Expired, ApiTokenStatuses.Revoked)] string Status, string Secret);
+
+    /// <summary>A token and its latest <see cref="UsageEntries"/> audit entries as actor, newest first.</summary>
+    internal sealed record ApiTokenUsage(ApiTokenSummary Token, IEnumerable<ApiTokenUse> Entries);
 
     /// <summary>
     /// Creates a token and answers 201 with it and its secret, the only time the secret is sent. Every field's errors come
@@ -122,21 +149,8 @@ internal static class ApiTokenEndpoints
                 await audit.WriteAsync(AuditActions.TokenCreated, AuditTargetTypes.ApiToken, id,
                     new { name, scopes, expiresAt, lastFour = ApiTokenSecret.LastFour(secret) });
                 var token = (await store.FindAsync(id))!;
-                return Results.Created((string?)null, new
-                {
-                    token.Id,
-                    token.Name,
-                    token.LastFour,
-                    token.Scopes,
-                    token.CreatedAt,
-                    token.CreatedBy,
-                    token.ExpiresAt,
-                    token.LastUsedAt,
-                    token.RevokedAt,
-                    token.RevokedBy,
-                    token.Status,
-                    secret,
-                });
+                return Results.Created((string?)null, new ApiTokenCreated(token.Id, token.Name, token.LastFour, token.Scopes, token.CreatedAt,
+                    token.CreatedBy, token.ExpiresAt, token.LastUsedAt, token.RevokedAt, token.RevokedBy, token.Status, secret));
             });
         }
         catch (SqlException e) when (e.Number is DuplicateKey or DuplicateConstraintKey && e.Message.Contains(ApiTokenStore.NameIndex, StringComparison.Ordinal))
@@ -175,14 +189,10 @@ internal static class ApiTokenEndpoints
 
         var query = new AuditQuery(null, null, AuditActorTypes.Token, id, null, [], null, null, Oldest: false);
         var (entries, _) = await log.PageAsync(query, UsageEntries, cursor: null);
-        return Results.Ok(new
-        {
-            token,
-            entries = entries.Select(e => new ApiTokenUse(e.Id, e.At, e.Action, e.Label, e.Outcome,
-                e.Target is { } target
-                    ? new ApiTokenUseTarget(target.Type, target.Id, target.Name ?? target.DisplayName ?? target.UserName, target.CiType)
-                    : null)),
-        });
+        return Results.Ok(new ApiTokenUsage(token, entries.Select(e => new ApiTokenUse(e.Id, e.At, e.Action, e.Label, e.Outcome,
+            e.Target is { } target
+                ? new ApiTokenUseTarget(target.Type, target.Id, target.Name ?? target.DisplayName ?? target.UserName, target.CiType)
+                : null))));
     }
 
     private static IResult NotFound() => ApiProblems.Problem(StatusCodes.Status404NotFound, "not-found", "No such API token.");

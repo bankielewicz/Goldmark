@@ -14,6 +14,9 @@
     <PackageVersion Include="Dapper" Version="2.1.89" />
     <!-- DbUp: forward-only T-SQL migrations (PRD A1, DEC-026). Run only by the migrate command. -->
     <PackageVersion Include="dbup-sqlserver" Version="7.2.0" />
+    <!-- The OpenAPI 3.1 document of /api/v1 (US-50, DEC-048 item 1): rendered by a test from the in-process host and
+         committed as spec/openapi/v1.json; never served at runtime. -->
+    <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
     <PackageVersion Include="Microsoft.Data.SqlClient" Version="7.1.1" />
     <PackageVersion Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.13" />
     <!-- QR code for authenticator enrolment, rendered as SVG on the server (DEC-038 3A): MIT, no dependencies. -->

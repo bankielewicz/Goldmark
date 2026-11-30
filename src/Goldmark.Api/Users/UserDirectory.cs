@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Text;
 using Goldmark.Api.Auth;
 using Goldmark.Api.Data;
@@ -10,7 +11,7 @@ internal sealed record UserSummary(
     Guid Id,
     string UserName,
     string DisplayName,
-    IReadOnlyList<string> Roles,
+    [property: AllowedValues(Roles.Admin, Roles.Editor, Roles.Viewer, Roles.Auditor)] IReadOnlyList<string> Roles,
     bool TwoFactorEnrolled,
     UserAccountState Account,
     DateTime? LastSignInAt,
@@ -23,13 +24,22 @@ internal sealed record UserSummary(
 /// invitation or reset link; <c>PasswordResetPending</c>: an administrator reset the password and the
 /// person has not chosen a new one yet (DEC-042).
 /// </summary>
-internal sealed record UserAccountState(string State, DateTimeOffset? LockedUntil, OpenLink? Link, bool PasswordResetPending);
+internal sealed record UserAccountState(
+    [property: AllowedValues("active", "locked", "disabled", "invitation-pending", "invitation-expired")] string State,
+    DateTimeOffset? LockedUntil,
+    OpenLink? Link,
+    bool PasswordResetPending);
 
 /// <summary>
 /// An open link: its purpose (invitation, two-factor-reset, password-reset, combined-reset), when it (or,
 /// awaiting approval, the request) ends, and under dual control who asked for it (DEC-042).
 /// </summary>
-internal sealed record OpenLink(string Purpose, DateTime ExpiresAt, bool Expired, bool AwaitingApproval, LinkRequester? RequestedBy);
+internal sealed record OpenLink(
+    [property: AllowedValues("invitation", "two-factor-reset", "password-reset", "combined-reset")] string Purpose,
+    DateTime ExpiresAt,
+    bool Expired,
+    bool AwaitingApproval,
+    LinkRequester? RequestedBy);
 
 /// <summary>The Admin who asked for a link under dual control, and when (DEC-042).</summary>
 internal sealed record LinkRequester(Guid Id, string DisplayName, DateTime AskedAt);

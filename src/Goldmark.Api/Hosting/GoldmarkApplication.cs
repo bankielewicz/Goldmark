@@ -80,6 +80,7 @@ internal static class GoldmarkApplication
         // The fallback writer must come after ASP.NET Core's, which answers every request that accepts JSON.
         builder.Services.AddProblemDetails().AddSingleton<IProblemDetailsWriter, AnyAcceptProblemDetailsWriter>();
         builder.Services.ConfigureHttpJsonOptions(json => json.SerializerOptions.Converters.Add(new UtcDateTimeConverter()));
+        builder.Services.AddGoldmarkApiDocument();
         builder.Services.AddGoldmarkAuth();
 
         builder.Services.AddOptions<HstsOptions>().Configure<IOptions<HttpsOptions>>((hsts, https) =>

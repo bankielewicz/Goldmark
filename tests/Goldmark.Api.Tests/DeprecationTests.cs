@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using System.Text.Json.Nodes;
 using Goldmark.Api.Auth;
 using Goldmark.Api.Hosting;
 using Goldmark.Api.Security;
@@ -24,6 +25,8 @@ public sealed class DeprecationTests(DeprecatedEndpointsFactory factory) : IClas
     private const string DeprecationValue = "@1793491200"; // 2026-11-01T00:00:00Z
     private const string SunsetValue = "Sat, 01 May 2027 12:30:15 GMT";
     private const string LinkValue = "<https://goldmark.example.com/docs/api-stability#test>; rel=\"deprecation\"";
+
+    private static readonly string[] DeprecationHeaderNames = ["Deprecation", "Sunset", "Link"];
 
     public static TheoryData<string, string, HttpStatusCode> DeprecatedResponses => new()
     {
@@ -82,6 +85,36 @@ public sealed class DeprecationTests(DeprecatedEndpointsFactory factory) : IClas
         Assert.False(response.Headers.Contains("Deprecation"), path);
         Assert.False(response.Headers.Contains("Sunset"), path);
         Assert.False(response.Headers.Contains("Link"), path);
+    }
+
+    [Fact]
+    public async Task The_OpenAPI_document_marks_a_deprecated_operation_and_declares_its_headers_on_every_response()
+    {
+        var paths = JsonNode.Parse(await ApiDocumentTests.RenderAsync(factory))!["paths"]!;
+
+        foreach (var (path, method) in new[] { ("/api/v1/test/deprecated", "get"), ("/api/v1/test/deprecated", "post"), ("/api/v1/test/deprecated/signed-in", "get") })
+        {
+            var operation = paths[path]![method]!;
+            Assert.True((bool?)operation["deprecated"], $"{method} {path}");
+            Assert.All(operation["responses"]!.AsObject(), response =>
+            {
+                var headers = response.Value!["headers"]!;
+                Assert.All(DeprecationHeaderNames, name => Assert.True((bool?)headers[name]?["required"], $"{method} {path} {response.Key}: {name}"));
+            });
+        }
+
+        var sinceOnly = paths["/api/v1/test/deprecated/since-only"]!["get"]!;
+        Assert.True((bool?)sinceOnly["deprecated"]);
+        Assert.All(sinceOnly["responses"]!.AsObject(), response =>
+        {
+            Assert.NotNull(response.Value!["headers"]!["Deprecation"]);
+            Assert.Null(response.Value["headers"]!["Sunset"]);
+            Assert.Null(response.Value["headers"]!["Link"]);
+        });
+
+        var current = paths["/api/v1/test/current"]!["get"]!;
+        Assert.Null(current["deprecated"]);
+        Assert.All(current["responses"]!.AsObject(), response => Assert.Null(response.Value!["headers"]?["Deprecation"]));
     }
 
     [Fact]
@@ -174,6 +207,10 @@ public sealed class DeprecatedEndpointsFactory : GoldmarkFactory
                 .AllowAnonymousByDesign("A test endpoint").Deprecated(Since, Sunset, Link);
             test.MapGet("/deprecated/since-only", () => Results.Ok()).AllowAnonymousByDesign("A test endpoint").Deprecated(Since);
             test.MapGet("/current", () => Results.Ok()).AllowAnonymousByDesign("A test endpoint");
+
+            // UseEndpoints publishes the route builder's endpoints to the global list that ApiExplorer, and so the OpenAPI
+            // document, reads. The application's own call came before this group existed.
+            app.UseEndpoints(_ => { });
         };
     }
 }

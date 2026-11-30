@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Goldmark.Api.Audit;
@@ -41,65 +42,155 @@ internal static partial class TypeEndpoints
     {
         api.MapGet("/types", ListAsync)
             .RequireAccess(AccessPolicy.SignedIn, TokenScopes.CisRead)
-            .WithDisplayName("Types: list");
+            .WithDisplayName("Types: list")
+            .WithName("listTypes")
+            .Produces<TypeList>()
+            .Query(AsOf.Query)
+            .Problems(StatusCodes.Status400BadRequest)
+            .Explain("With `asOf`, as they were then: a past CI's values read under the labels, kinds and order of that moment.");
 
         api.MapGet("/types/usage", UsageAsync)
             .RequireAccess(AccessPolicy.Admin)
-            .WithDisplayName("Types: usage");
+            .WithDisplayName("Types: usage")
+            .WithName("getTypeUsage")
+            .Produces<TypeUsageList>()
+            .Problems(StatusCodes.Status400BadRequest);
 
         api.MapPost("/types", AddTypeAsync)
             .RequireAccess(AccessPolicy.Admin)
-            .WithDisplayName("Types: add");
+            .WithDisplayName("Types: add")
+            .WithName("addType")
+            .Produces<TypeView>(StatusCodes.Status201Created)
+            .Headers(new ApiResponseHeader(StatusCodes.Status201Created, "Location", "`/api/v1/types`, where the new type is listed."));
 
         api.MapDelete("/types/{type}", DeleteTypeAsync)
             .RequireAccess(AccessPolicy.Admin)
-            .WithDisplayName("Types: delete");
+            .WithDisplayName("Types: delete")
+            .WithName("deleteType")
+            .Produces(StatusCodes.Status204NoContent)
+            .Problems(StatusCodes.Status404NotFound, StatusCodes.Status409Conflict, StatusCodes.Status412PreconditionFailed)
+            .Explain("Only a custom type that no CI (retired ones included) and nothing else uses: 409 `built-in`, `has-cis` (with `cis`) " +
+                "or `referenced`.");
 
         api.MapPost("/types/{type}/hide", (string type, HttpContext context, IServiceProvider services) => SetHiddenAsync(type, context, services, hidden: true))
             .RequireAccess(AccessPolicy.Admin)
-            .WithDisplayName("Types: hide");
+            .WithDisplayName("Types: hide")
+            .WithName("hideType")
+            .AsTypeChange("A hidden type takes no new CIs; its CIs stay as they are.");
 
         api.MapPost("/types/{type}/show", (string type, HttpContext context, IServiceProvider services) => SetHiddenAsync(type, context, services, hidden: false))
             .RequireAccess(AccessPolicy.Admin)
-            .WithDisplayName("Types: show");
+            .WithDisplayName("Types: show")
+            .WithName("showType")
+            .AsTypeChange("The type takes new CIs again.");
 
         api.MapPost("/types/{type}/attributes", AddAttributeAsync)
             .RequireAccess(AccessPolicy.Admin)
-            .WithDisplayName("Types: add an attribute");
+            .WithDisplayName("Types: add an attribute")
+            .WithName("addAttribute")
+            .Produces<AttributeView>(StatusCodes.Status201Created)
+            .Problems(StatusCodes.Status404NotFound, StatusCodes.Status412PreconditionFailed)
+            .Headers(new ApiResponseHeader(StatusCodes.Status201Created, "Location", "`/api/v1/types`, where the new attribute is listed."),
+                ApiHeaders.ETag(StatusCodes.Status201Created, "attribute"));
 
         api.MapPut("/types/{type}/attributes/{name}", ChangeAttributeAsync)
             .RequireAccess(AccessPolicy.Admin)
-            .WithDisplayName("Types: change an attribute");
+            .WithDisplayName("Types: change an attribute")
+            .WithName("changeAttribute")
+            .Produces<AttributeView>()
+            .Problems(StatusCodes.Status404NotFound, StatusCodes.Status409Conflict)
+            .IfMatch("The attribute's ETag, from the type list or its last save.")
+            .Headers(ApiHeaders.ETag(StatusCodes.Status200OK, "attribute"))
+            .Explain("Replaces a custom attribute's label, required flag and choices; its name, kind and link target never change. " +
+                "A choice some CI holds can't be removed (400 `ChoiceInUse`). 409 `built-in` for a built-in attribute.");
 
         api.MapDelete("/types/{type}/attributes/{name}", DeleteAttributeAsync)
             .RequireAccess(AccessPolicy.Admin)
-            .WithDisplayName("Types: delete an attribute");
+            .WithDisplayName("Types: delete an attribute")
+            .WithName("deleteAttribute")
+            .Produces<AttributeDeleted>()
+            .Problems(StatusCodes.Status404NotFound, StatusCodes.Status409Conflict)
+            .IfMatch("The attribute's ETag, from the type list or its last save.")
+            .Explain("Takes its values out of every CI of the type, retired ones included, in this one change; the CIs' histories keep them. " +
+                "409 `built-in` for a built-in attribute.");
 
         api.MapPost("/relationship-types", AddRelationshipTypeAsync)
             .RequireAccess(AccessPolicy.Admin)
-            .WithDisplayName("Relationship types: add");
+            .WithDisplayName("Relationship types: add")
+            .WithName("addRelationshipType")
+            .Produces<RelationshipTypeView>(StatusCodes.Status201Created)
+            .Problems(StatusCodes.Status412PreconditionFailed)
+            .Headers(new ApiResponseHeader(StatusCodes.Status201Created, "Location", "`/api/v1/types`, where the new relationship type is listed."),
+                ApiHeaders.ETag(StatusCodes.Status201Created, "relationship type"));
 
         api.MapPut("/relationship-types/{name}", ChangeRelationshipTypeAsync)
             .RequireAccess(AccessPolicy.Admin)
-            .WithDisplayName("Relationship types: change");
+            .WithDisplayName("Relationship types: change")
+            .WithName("changeRelationshipType")
+            .Produces<RelationshipTypeView>()
+            .Problems(StatusCodes.Status404NotFound, StatusCodes.Status409Conflict)
+            .IfMatch("The relationship type's ETag, from the type list or its last save.")
+            .Headers(ApiHeaders.ETag(StatusCodes.Status200OK, "relationship type"))
+            .Explain("Replaces a custom relationship type's impact and description; its name and ends never change. 409 `built-in` for a built-in one.");
 
         api.MapDelete("/relationship-types/{name}", DeleteRelationshipTypeAsync)
             .RequireAccess(AccessPolicy.Admin)
-            .WithDisplayName("Relationship types: delete");
+            .WithDisplayName("Relationship types: delete")
+            .WithName("deleteRelationshipType")
+            .Produces(StatusCodes.Status204NoContent)
+            .Problems(StatusCodes.Status404NotFound, StatusCodes.Status409Conflict)
+            .IfMatch("The relationship type's ETag, from the type list or its last save.")
+            .Explain("Only a custom relationship type no relationship uses: 409 `built-in`, or `in-use` (with `relationships`).");
 
         return api;
     }
 
-    internal sealed record TypeRequest(string? Name, string? Category, string? Icon);
+    /// <summary>Hiding or showing a type: the type back; 404, 409 (<c>built-in</c>, <c>hidden</c>, <c>not-hidden</c>), 412 after a lost deadlock.</summary>
+    private static RouteHandlerBuilder AsTypeChange(this RouteHandlerBuilder builder, string explanation) => builder
+        .Produces<TypeView>()
+        .Problems(StatusCodes.Status404NotFound, StatusCodes.Status409Conflict, StatusCodes.Status412PreconditionFailed)
+        .Explain(explanation);
 
-    internal sealed record AttributeRequest(string? Name, string? Label, string? DataType, bool? Required, IReadOnlyList<string>? Choices,
-        string? RefType);
+    internal sealed record TypeRequest(string? Name, string? Category, string? Icon = null);
 
-    internal sealed record AttributeChangeRequest(string? Label, bool? Required, IReadOnlyList<string>? Choices);
+    internal sealed record AttributeRequest(string? Name, string? Label, string? DataType, bool? Required = null, IReadOnlyList<string>? Choices = null,
+        string? RefType = null);
 
-    internal sealed record RelationshipTypeRequest(string? Name, string? From, string? To, string? Impact, string? Description);
+    internal sealed record AttributeChangeRequest(string? Label, bool? Required, IReadOnlyList<string>? Choices = null);
 
-    internal sealed record RelationshipTypeChangeRequest(string? Impact, string? Description);
+    internal sealed record RelationshipTypeRequest(string? Name, string? From, string? To, string? Impact, string? Description = null);
+
+    internal sealed record RelationshipTypeChangeRequest(string? Impact, string? Description = null);
+
+    /// <summary>
+    /// A CI type: <c>Category</c> is the group screen 14 lists it under, <c>Icon</c> its icon's key, <c>Hidden</c> says it
+    /// takes no new CIs, and <c>Attributes</c> come in the type's order.
+    /// </summary>
+    internal sealed record TypeView(int Id, string Name, string? Category, string? Icon, bool BuiltIn, bool Hidden, IEnumerable<AttributeView> Attributes);
+
+    /// <summary>
+    /// An attribute of a CI type: <c>DataType</c> is its kind, <c>Choices</c> an enum's, <c>RefType</c> the type a CI reference
+    /// links to (any type when null). <c>ETag</c> is its version, which a change or delete names in If-Match.
+    /// </summary>
+    internal sealed record AttributeView(string Name, string Label,
+        [property: AllowedValues("string", "number", "bool", "date", "enum", "ciRef")] string DataType, bool Required,
+        IReadOnlyList<string>? Choices, string? RefType, bool BuiltIn, string ETag, CiChangedBy? ChangedBy, DateTime? ChangedAt);
+
+    /// <summary>
+    /// A relationship type, dependent (<c>From</c>) to dependency (<c>To</c>), a null end being any type; <c>Impact</c> is
+    /// whether the dependency's outage takes the dependent down. <c>ETag</c> is its version for If-Match.
+    /// </summary>
+    internal sealed record RelationshipTypeView(int Id, string Name, string? From, string? To, [property: AllowedValues("Down", "None")] string Impact,
+        bool BuiltIn, string? Description, string ETag, CiChangedBy? ChangedBy, DateTime? ChangedAt);
+
+    /// <summary>The CI types with their attributes, and the relationship types.</summary>
+    internal sealed record TypeList(IEnumerable<TypeView> Types, IEnumerable<RelationshipTypeView> RelationshipTypes);
+
+    /// <summary>How much each type, attribute, choice and relationship type is used, retired CIs included (screen 14's delete warnings).</summary>
+    internal sealed record TypeUsageList(IReadOnlyList<TypeUsage> Types, IReadOnlyList<RelationshipTypeUsage> RelationshipTypes);
+
+    /// <summary>How many CIs' values the deleted attribute took with it.</summary>
+    internal sealed record AttributeDeleted(int ValuesRemoved);
 
     /// <summary>
     /// The types, their attributes and the relationship types, now or with <c>asOf</c> as they were then (US-42), so a
@@ -113,11 +204,7 @@ internal static partial class TypeEndpoints
             return refusal;
         }
 
-        return Results.Ok(new
-        {
-            types = (await catalog.ListAsync(asOf)).Select(Type),
-            relationshipTypes = (await catalog.RelationshipTypesAsync(asOf)).Select(RelationshipType),
-        });
+        return Results.Ok(new TypeList((await catalog.ListAsync(asOf)).Select(Type), (await catalog.RelationshipTypesAsync(asOf)).Select(RelationshipType)));
     }
 
     private static async Task<IResult> UsageAsync(HttpContext context, CiTypeCatalog catalog)
@@ -128,7 +215,7 @@ internal static partial class TypeEndpoints
         }
 
         var (types, relationshipTypes) = await catalog.UsageAsync(await catalog.ListAsync(), await catalog.RelationshipTypesAsync());
-        return Results.Ok(new { types, relationshipTypes });
+        return Results.Ok(new TypeUsageList(types, relationshipTypes));
     }
 
     private static async Task<IResult> AddTypeAsync(TypeRequest request, CiTypeCatalog catalog, DbSession db, AuditTrail audit)
@@ -494,7 +581,7 @@ internal static partial class TypeEndpoints
             var removed = await catalog.DeleteAttributeAsync(target.Id, attribute);
             await audit.WriteAsync(AuditActions.AttributeDeleted, TypeTarget, target.Id,
                 new { type = target.Name, attribute = attribute.Label, name = attribute.Name, valuesRemoved = removed });
-            return Results.Ok(new { valuesRemoved = removed });
+            return Results.Ok(new AttributeDeleted(removed));
         }));
     }
 
@@ -716,22 +803,13 @@ internal static partial class TypeEndpoints
         return string.IsNullOrEmpty(description) ? null : description;
     }
 
-    private static object Type(CiTypeInfo t) => new
-    {
-        t.Id,
-        t.Name,
-        t.Category,
-        t.Icon,
-        t.BuiltIn,
-        t.Hidden,
-        attributes = t.Attributes.Select(Attribute),
-    };
+    private static TypeView Type(CiTypeInfo t) => new(t.Id, t.Name, t.Category, t.Icon, t.BuiltIn, t.Hidden, t.Attributes.Select(Attribute));
 
-    private static object Attribute(AttributeDefinition a) =>
-        new { a.Name, a.Label, dataType = a.Kind, a.Required, a.Choices, a.RefType, a.BuiltIn, a.ETag, a.ChangedBy, a.ChangedAt };
+    private static AttributeView Attribute(AttributeDefinition a) =>
+        new(a.Name, a.Label, a.Kind, a.Required, a.Choices, a.RefType, a.BuiltIn, a.ETag, a.ChangedBy, a.ChangedAt);
 
-    private static object RelationshipType(RelationshipTypeInfo r) =>
-        new { r.Id, r.Name, r.From, r.To, r.Impact, r.BuiltIn, r.Description, r.ETag, r.ChangedBy, r.ChangedAt };
+    private static RelationshipTypeView RelationshipType(RelationshipTypeInfo r) =>
+        new(r.Id, r.Name, r.From, r.To, r.Impact, r.BuiltIn, r.Description, r.ETag, r.ChangedBy, r.ChangedAt);
 
     private static IResult Referenced(string type, CiTypeCatalog.TypeReference reference) =>
         ApiProblems.Problem(StatusCodes.Status409Conflict, "referenced", reference.RelationshipType is { } relationshipType

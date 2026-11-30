@@ -1,5 +1,7 @@
+using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Goldmark.Api.Hosting;
 
 namespace Goldmark.Api.Inventory;
 
@@ -8,7 +10,8 @@ namespace Goldmark.Api.Inventory;
 /// while it exists. <c>Kind</c> <c>token</c>: an API token (DEC-048), its <c>Id</c> and <c>Name</c>. <c>Kind</c>
 /// <c>other</c>: anything else <c>ChangedBy</c> holds (a source, from slice 10), given as <c>Name</c>.
 /// </summary>
-internal sealed record HistoryActor(Guid? Id, string? DisplayName, string? Name, string Kind = ChangedByKinds.User);
+internal sealed record HistoryActor(Guid? Id, string? DisplayName, string? Name,
+    [property: AllowedValues(ChangedByKinds.User, ChangedByKinds.Token, ChangedByKinds.Other)] string Kind = ChangedByKinds.User);
 
 /// <summary>
 /// One difference between two versions: <c>Field</c> is <c>name</c>, <c>lifecycleState</c>, <c>attributes.{name}</c>
@@ -17,18 +20,26 @@ internal sealed record HistoryActor(Guid? Id, string? DisplayName, string? Name,
 /// when its definition is known. <c>AttributeDeleted</c> says the value went because its attribute was deleted
 /// at that moment, not because someone cleared it.
 /// </summary>
-internal sealed record HistoryChange(string Field, string Label, string? Kind, string Change, JsonNode? Before, JsonNode? After,
+internal sealed record HistoryChange(string Field, string Label,
+    [property: AllowedValues("string", "number", "bool", "date", "enum", "ciRef", null)] string? Kind,
+    [property: AllowedValues("added", "removed", "changed")] string Change,
+    [property: CiValues(CiValueUse.History)] JsonNode? Before,
+    [property: CiValues(CiValueUse.History)] JsonNode? After,
     bool AttributeDeleted = false);
 
 /// <summary>The relationship an entry is about, seen from the CI: its type, which way it points, and the CI at the other end.</summary>
-internal sealed record HistoryRelationship(Guid Id, string Type, string Direction, Guid Ci, string? RedundancyGroup);
+internal sealed record HistoryRelationship(Guid Id, string Type,
+    [property: AllowedValues(RelationshipDirections.Dependencies, RelationshipDirections.Dependents)] string Direction, Guid Ci, string? RedundancyGroup);
 
 /// <summary>
 /// One entry of a CI's history (US-43). <c>At</c> is when it took effect, in the form <c>asOf</c> takes, so the CI
 /// can be read as it was from that moment on. <c>By</c> is null when nobody is on record. <c>Kind</c> is one of
 /// <see cref="HistoryKinds"/>.
 /// </summary>
-internal sealed record HistoryEntry(string At, string Kind, HistoryActor? By, IReadOnlyList<HistoryChange> Changes, HistoryRelationship? Relationship);
+internal sealed record HistoryEntry([property: ApiFormat("date-time")] string At,
+    [property: AllowedValues(HistoryKinds.Created, HistoryKinds.Changed, HistoryKinds.Retired, HistoryKinds.Restored, HistoryKinds.RelationshipAdded,
+        HistoryKinds.RelationshipChanged, HistoryKinds.RelationshipEnded)] string Kind,
+    HistoryActor? By, IReadOnlyList<HistoryChange> Changes, HistoryRelationship? Relationship);
 
 /// <summary>
 /// One page of a CI's history, newest first. <c>Total</c> comes with the first page only; <c>Next</c> is the cursor

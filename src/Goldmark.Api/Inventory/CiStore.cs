@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
@@ -7,7 +8,8 @@ using Goldmark.Api.Data;
 namespace Goldmark.Api.Inventory;
 
 /// <summary>A row of screen 4's list.</summary>
-internal sealed record CiSummary(Guid Id, string Name, string Type, string LifecycleState, DateTime ChangedAt);
+internal sealed record CiSummary(Guid Id, string Name, string Type,
+    [property: AllowedValues(LifecycleStates.Active, LifecycleStates.Retired)] string LifecycleState, DateTime ChangedAt);
 
 /// <summary>How many CIs of a type match the search, whatever types are ticked (screen 4's type filter).</summary>
 internal sealed record TypeCount(string Type, int Count);
@@ -19,14 +21,16 @@ internal sealed record TypeCount(string Type, int Count);
 internal sealed record CiPage(IReadOnlyList<CiSummary> Items, long? Total, IReadOnlyList<TypeCount>? Types, string? Next);
 
 /// <summary>A CI another one links to through an attribute, as its detail page shows it.</summary>
-internal sealed record CiReference(Guid Id, string Name, string Type, string LifecycleState);
+internal sealed record CiReference(Guid Id, string Name, string Type,
+    [property: AllowedValues(LifecycleStates.Active, LifecycleStates.Retired)] string LifecycleState);
 
 /// <summary>
 /// Who saved a CI or a relationship last. <c>Kind</c> <c>user</c>: an account, its <c>Id</c>, and <c>DisplayName</c>
 /// while it exists. <c>Kind</c> <c>token</c>: an API token acting as itself (DEC-048), its <c>Id</c> and <c>Name</c>, which
 /// stays after the token is revoked or expired.
 /// </summary>
-internal sealed record CiChangedBy(Guid? Id, string? DisplayName, string Kind = ChangedByKinds.User, string? Name = null)
+internal sealed record CiChangedBy(Guid? Id, string? DisplayName,
+    [property: AllowedValues(ChangedByKinds.User, ChangedByKinds.Token)] string Kind = ChangedByKinds.User, string? Name = null)
 {
     /// <summary>
     /// Who a row's <c>ChangedBy</c> names, with the account's display name or the token's name its query joined; null
@@ -47,7 +51,9 @@ internal static class ChangedByKinds
 }
 
 /// <summary>A CI as screen 5 shows it (US-11). <c>ETag</c> is the version If-Match must name to change it.</summary>
-internal sealed record CiDetail(Guid Id, string Name, string Type, string LifecycleState, JsonElement Attributes,
+internal sealed record CiDetail(Guid Id, string Name, string Type,
+    [property: AllowedValues(LifecycleStates.Active, LifecycleStates.Retired)] string LifecycleState,
+    [property: CiValues(CiValueUse.Response)] JsonElement Attributes,
     IReadOnlyDictionary<string, CiReference> References, DateTime ChangedAt, CiChangedBy? ChangedBy, string ETag);
 
 /// <summary>

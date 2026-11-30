@@ -29,44 +29,95 @@ internal static class CiEndpoints
     {
         api.MapGet("/cis", SearchAsync)
             .RequireAccess(AccessPolicy.SignedIn, TokenScopes.CisRead)
-            .WithDisplayName("CIs: search");
+            .WithDisplayName("CIs: search")
+            .WithName("searchCis")
+            .Produces<CiPage>()
+            .Query(
+                new ApiQueryParameter("q", "Part of the name, in any case.", ApiSchemas.Text(AttributeValues.MaxNameLength)),
+                new ApiQueryParameter("type", "A CI type to list, by name in any case; repeat it for more. All types when none is given.",
+                    ApiSchemas.Each(ApiSchemas.Text())),
+                new ApiQueryParameter("retired", "Lists retired CIs too.", ApiSchemas.Boolean(false)),
+                new ApiQueryParameter("sort", "The order: by name, type or last change; `-` for descending.", ApiSchemas.OneOf(CiSearch.Sorts, "name")),
+                new ApiQueryParameter("limit", "How many CIs a page holds.", ApiSchemas.Integer(1, CiSearch.MaxLimit, CiSearch.DefaultLimit)),
+                new ApiQueryParameter("cursor", "The previous page's `next`, with the same query.", ApiSchemas.Text()),
+                AsOf.Query)
+            .Problems(StatusCodes.Status400BadRequest);
 
         api.MapGet("/cis/{id:guid}", GetAsync)
             .RequireAccess(AccessPolicy.SignedIn, TokenScopes.CisRead)
-            .WithDisplayName("CIs: get");
+            .WithDisplayName("CIs: get")
+            .WithName("getCi")
+            .Produces<CiDetail>()
+            .Query(AsOf.Query)
+            .Problems(StatusCodes.Status400BadRequest, StatusCodes.Status404NotFound)
+            .Headers(ApiHeaders.ETag(StatusCodes.Status200OK, "CI") with { Required = false })
+            .Explain("A past version (`asOf`) is read-only, so it comes without an ETag. 404 `not-found-then`, with `createdAt`, for a CI " +
+                "that didn't exist yet at that moment.");
 
         api.MapGet("/cis/{id:guid}/history", HistoryAsync)
             .RequireAccess(AccessPolicy.SignedIn, TokenScopes.CisRead)
-            .WithDisplayName("CIs: history");
+            .WithDisplayName("CIs: history")
+            .WithName("getCiHistory")
+            .Produces<HistoryPage>()
+            .Query(
+                new ApiQueryParameter("limit", "How many entries a page holds.", ApiSchemas.Integer(1, CiHistoryStore.MaxLimit, CiHistoryStore.DefaultLimit)),
+                new ApiQueryParameter("cursor", "The previous page's `next`.", ApiSchemas.Text()))
+            .Problems(StatusCodes.Status400BadRequest, StatusCodes.Status404NotFound)
+            .Explain("The whole past, so `asOf` is refused (400 `NotSupported`).");
 
         api.MapPost("/cis", CreateAsync)
             .RequireAccess(AccessPolicy.CiEditor, TokenScopes.CisWrite)
-            .WithDisplayName("CIs: create");
+            .WithDisplayName("CIs: create")
+            .WithName("createCi")
+            .Produces<CiDetail>(StatusCodes.Status201Created)
+            .Problems(StatusCodes.Status412PreconditionFailed)
+            .Headers(ApiHeaders.Location(StatusCodes.Status201Created, "CI"), ApiHeaders.ETag(StatusCodes.Status201Created, "CI"))
+            .Explain("No new CI of a hidden type (400 `HiddenType` on `type`). 412 `changed` when the save lost a deadlock twice.");
 
         api.MapPut("/cis/{id:guid}", UpdateAsync)
             .RequireAccess(AccessPolicy.CiEditor, TokenScopes.CisWrite)
-            .WithDisplayName("CIs: change");
+            .WithDisplayName("CIs: change")
+            .WithName("updateCi")
+            .AsCiChange("Replaces the name and every value: a value left out is cleared, and `attributes` is required.");
 
         api.MapPatch("/cis/{id:guid}", PatchAsync)
             .RequireAccess(AccessPolicy.CiEditor, TokenScopes.CisWrite)
-            .WithDisplayName("CIs: partial save");
+            .WithDisplayName("CIs: partial save")
+            .WithName("patchCi")
+            .Body(CiMergePatch.MediaType, CiValueSchemas.MergePatch)
+            .AsCiChange("A JSON Merge Patch (RFC 7396) of the name and values, then checked as PUT is. Only `application/merge-patch+json` " +
+                "is taken (415 with `Accept-Patch` otherwise), and only a JSON object (400 `invalid-patch`).")
+            .Problems(StatusCodes.Status415UnsupportedMediaType)
+            .Headers(new ApiResponseHeader(StatusCodes.Status415UnsupportedMediaType, "Accept-Patch", "The media type PATCH takes: `application/merge-patch+json`."));
 
         api.MapPost("/cis/{id:guid}/retire", (Guid id, HttpContext context, IServiceProvider services) =>
                 SetLifecycleAsync(id, context, services, LifecycleStates.Retired))
             .RequireAccess(AccessPolicy.CiEditor, TokenScopes.CisWrite)
-            .WithDisplayName("CIs: retire");
+            .WithDisplayName("CIs: retire")
+            .WithName("retireCi")
+            .AsCiChange("409 `retired` when it is already.");
 
         api.MapPost("/cis/{id:guid}/restore", (Guid id, HttpContext context, IServiceProvider services) =>
                 SetLifecycleAsync(id, context, services, LifecycleStates.Active))
             .RequireAccess(AccessPolicy.CiEditor, TokenScopes.CisWrite)
-            .WithDisplayName("CIs: restore");
+            .WithDisplayName("CIs: restore")
+            .WithName("restoreCi")
+            .AsCiChange("409 `not-retired` when it isn't retired.");
 
         return api;
     }
 
-    internal sealed record CreateRequest(string? Type, string? Name, JsonElement? Attributes);
+    /// <summary>A change to one CI: the CI back with its new ETag; 404, 409 (<c>retired</c>…), and If-Match's 412 and 428.</summary>
+    private static RouteHandlerBuilder AsCiChange(this RouteHandlerBuilder builder, string explanation) => builder
+        .Produces<CiDetail>()
+        .Problems(StatusCodes.Status404NotFound, StatusCodes.Status409Conflict)
+        .IfMatch("The CI's ETag, from its last read or save.")
+        .Headers(ApiHeaders.ETag(StatusCodes.Status200OK, "CI"))
+        .Explain(explanation);
 
-    internal sealed record ChangeRequest(string? Name, JsonElement? Attributes);
+    internal sealed record CreateRequest(string? Type, string? Name, [property: CiValues(CiValueUse.Request)] JsonElement? Attributes = null);
+
+    internal sealed record ChangeRequest(string? Name, [property: CiValues(CiValueUse.Request)] JsonElement? Attributes);
 
     /// <summary>The search, now or with <c>asOf</c> as it would have answered then (US-42): the CIs, names and types of that moment.</summary>
     private static async Task<IResult> SearchAsync(HttpContext context, CiTypeCatalog catalog, CiStore store)

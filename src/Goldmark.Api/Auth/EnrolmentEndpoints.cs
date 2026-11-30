@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 using Goldmark.Api.Audit;
 using Goldmark.Api.Data;
 using Goldmark.Api.Hosting;
@@ -24,14 +26,20 @@ internal static class EnrolmentEndpoints
     {
         var setup = api.MapGroup("/setup");
 
-        api.MapGet("/setup", (SetupState state) => Results.Ok(new { status = state.Status.ToString().ToLowerInvariant() }))
+        api.MapGet("/setup", (SetupState state) => Results.Ok(new SetupView(state.Status.ToString().ToLowerInvariant())))
             .AllowAnonymousByDesign("The SPA must know whether first-run setup is needed; returns the status only.")
-            .WithDisplayName("Setup: status");
+            .WithDisplayName("Setup: status")
+            .WithName("getSetupStatus")
+            .Produces<SetupView>();
 
         setup.MapPost("/token", StartSetupAsync)
             .AllowAnonymousByDesign("First-run setup step 1: the setup token from the log is the credential; rate limited.")
             .RequireRateLimiting(RateLimits.Credentials)
-            .WithDisplayName("Setup: token");
+            .WithDisplayName("Setup: token")
+            .WithName("startSetup")
+            .Produces<EnrolmentStep>()
+            .Problems(StatusCodes.Status409Conflict)
+            .Explain("Starts the enrolment cookie for first-run setup; 409 `setup-complete` once setup is done.");
 
         return setup;
     }
@@ -43,12 +51,18 @@ internal static class EnrolmentEndpoints
         links.MapPost("/check", CheckLinkAsync)
             .AllowAnonymousByDesign("An invitation or reset link's token is the credential; says only whether it still works. Rate limited.")
             .RequireRateLimiting(RateLimits.Credentials)
-            .WithDisplayName("Links: check");
+            .WithDisplayName("Links: check")
+            .WithName("checkLink")
+            .Produces<LinkCheck>();
 
         links.MapPost("/redeem", RedeemLinkAsync)
             .AllowAnonymousByDesign("An invitation or reset link's token plus its separate code are the credential; 5 wrong codes revoke it. Rate limited.")
             .RequireRateLimiting(RateLimits.Credentials)
-            .WithDisplayName("Links: confirm code");
+            .WithDisplayName("Links: confirm code")
+            .WithName("redeemLink")
+            .Produces<LinkOpened>()
+            .Problems(StatusCodes.Status409Conflict, StatusCodes.Status410Gone)
+            .Explain("Starts the enrolment cookie for the link's person. A wrong code is 400 `wrong-code` with `triesLeft`; the last wrong one is 410 `link-invalidated`.");
 
         return links;
     }
@@ -59,37 +73,59 @@ internal static class EnrolmentEndpoints
 
         api.MapGet("/enrolment", DescribeAsync)
             .RequireAccess(AccessPolicy.Enrolment)
-            .WithDisplayName("Enrolment: state");
+            .WithDisplayName("Enrolment: state")
+            .WithName("getEnrolment")
+            .Produces<EnrolmentView>();
 
         enrolment.MapPost("/account", ChooseAccountAsync)
             .RequireAccess(AccessPolicy.Enrolment)
             .RequireRateLimiting(RateLimits.Credentials)
-            .WithDisplayName("Enrolment: administrator account");
+            .WithDisplayName("Enrolment: administrator account")
+            .WithName("chooseAdministratorAccount")
+            .Produces<EnrolmentStep>();
 
         enrolment.MapPost("/password", PasswordAsync)
             .RequireAccess(AccessPolicy.Enrolment)
             .RequireRateLimiting(RateLimits.Credentials)
-            .WithDisplayName("Enrolment: password");
+            .WithDisplayName("Enrolment: password")
+            .WithName("setEnrolmentPassword")
+            .Produces<EnrolmentStep>()
+            .Problems(StatusCodes.Status409Conflict);
 
         enrolment.MapPost("/authenticator", NewAuthenticatorAsync)
             .RequireAccess(AccessPolicy.Enrolment)
-            .WithDisplayName("Enrolment: new authenticator");
+            .WithDisplayName("Enrolment: new authenticator")
+            .WithName("startEnrolmentAuthenticator")
+            .Produces<NewAuthenticator>()
+            .Problems(StatusCodes.Status409Conflict);
 
         enrolment.MapGet("/authenticator.svg", QrCodeAsync)
             .RequireAccess(AccessPolicy.Enrolment)
-            .WithDisplayName("Enrolment: authenticator QR code");
+            .WithDisplayName("Enrolment: authenticator QR code")
+            .WithName("getEnrolmentAuthenticatorQrCode")
+            .Produces<string>(StatusCodes.Status200OK, "image/svg+xml")
+            .Produces(StatusCodes.Status404NotFound)
+            .Explain("The new authenticator's key as a QR code; 404 without a body while no new key is in progress.");
 
         enrolment.MapPost("/complete", CompleteAsync)
             .RequireAccess(AccessPolicy.Enrolment)
             .WithMetadata(new StartsNewSession())
             .RequireRateLimiting(RateLimits.Credentials)
-            .WithDisplayName("Enrolment: verify and finish");
+            .WithDisplayName("Enrolment: verify and finish")
+            .WithName("completeEnrolment")
+            .Produces<EnrolmentCompleted>()
+            .Problems(StatusCodes.Status409Conflict, StatusCodes.Status410Gone)
+            .Explain("Signs the person in and starts a new session; the recovery codes are shown this once.");
 
         enrolment.MapPost("/confirm", ConfirmPasswordResetAsync)
             .RequireAccess(AccessPolicy.Enrolment)
             .WithMetadata(new StartsNewSession())
             .RequireRateLimiting(RateLimits.Credentials)
-            .WithDisplayName("Enrolment: confirm a password reset");
+            .WithDisplayName("Enrolment: confirm a password reset")
+            .WithName("confirmPasswordReset")
+            .Produces<PasswordResetConfirmed>()
+            .Problems(StatusCodes.Status409Conflict, StatusCodes.Status410Gone)
+            .Explain("Signs the person in and starts a new session.");
 
         return enrolment;
     }
@@ -104,7 +140,50 @@ internal static class EnrolmentEndpoints
 
     internal sealed record CodeRequest(string? Code);
 
-    internal sealed record ConfirmRequest(string? Code, string? RecoveryCode);
+    /// <summary>The person's authenticator code, or else a recovery code.</summary>
+    internal sealed record ConfirmRequest(string? Code = null, string? RecoveryCode = null);
+
+    /// <summary>Whether first-run setup is needed (<c>unknown</c> until the database has answered since start).</summary>
+    internal sealed record SetupView([property: AllowedValues("unknown", "required", "complete")] string Status);
+
+    /// <summary>The step that comes next in the enrolment.</summary>
+    internal sealed record EnrolmentStep([property: AllowedValues("account", "password", "confirm", "authenticator", "verify")] string Next);
+
+    /// <summary>Whether a link still works; for a valid one, what it is for and how many wrong codes it still allows.</summary>
+    internal sealed record LinkCheck(
+        [property: AllowedValues("valid", "invalid", "expired", "pending")] string Status,
+        [property: AllowedValues("invitation", "password-reset", "combined-reset", "two-factor-reset"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        string? Purpose = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? TriesLeft = null);
+
+    /// <summary>The code matched: the link's person, and the password step next.</summary>
+    internal sealed record LinkOpened(
+        [property: AllowedValues("invitation", "password-reset", "combined-reset", "two-factor-reset")] string Purpose,
+        [property: AllowedValues("password")] string Next,
+        string UserName,
+        string DisplayName,
+        [property: AllowedValues(Roles.Admin, Roles.Editor, Roles.Viewer, Roles.Auditor)] IList<string> Roles);
+
+    /// <summary>The enrolment in progress: its kind, its next step and whose it is (no one yet, for setup before its account step).</summary>
+    internal sealed record EnrolmentView(
+        [property: AllowedValues("setup", "invitation", "two-factor-reset", "password-reset", "combined-reset", "new-authenticator")] string Kind,
+        [property: AllowedValues("account", "password", "confirm", "authenticator", "verify")] string Next,
+        string? UserName,
+        string? DisplayName,
+        [property: AllowedValues(Roles.Admin, Roles.Editor, Roles.Viewer, Roles.Auditor)] IList<string> Roles);
+
+    /// <summary>The new authenticator's key (Base32, in groups of four) for typing it in, and the names it shows under.</summary>
+    internal sealed record NewAuthenticator(string Key, string Issuer, string? UserName);
+
+    /// <summary>Signed in, with the new recovery codes, shown only this once.</summary>
+    internal sealed record EnrolmentCompleted(AuthEndpoints.SessionUser User, IReadOnlyList<string> RecoveryCodes);
+
+    /// <summary>
+    /// Signed in with the new password. <c>recoveryCodesRemaining</c> is set when a recovery code confirmed it; <c>next</c> is
+    /// <c>new-authenticator</c> when the authenticator's key can't be read any more.
+    /// </summary>
+    internal sealed record PasswordResetConfirmed(AuthEndpoints.SessionUser User, int? RecoveryCodesRemaining,
+        [property: AllowedValues("new-authenticator"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Next = null);
 
     // --- Setup ------------------------------------------------------------------------------------
 
@@ -123,7 +202,7 @@ internal static class EnrolmentEndpoints
         }
 
         await new EnrolmentState(EnrolmentKind.Setup, SetupTokenHash: Convert.ToBase64String(setup.CurrentTokenHash!)).SaveAsync(context);
-        return Results.Ok(new { next = "account" });
+        return Results.Ok(new EnrolmentStep("account"));
     }
 
     // --- Links --------------------------------------------------------------------------------------
@@ -133,10 +212,10 @@ internal static class EnrolmentEndpoints
         var link = LinkSecrets.IsWellFormedToken(request.Token) ? await links.FindAsync(request.Token!) : null;
         return link switch
         {
-            null or { IsOpen: false } => Results.Ok(new { status = "invalid" }),
-            _ when links.IsExpired(link) => Results.Ok(new { status = "expired" }),
-            { IsAwaitingApproval: true } => Results.Ok(new { status = "pending" }),
-            _ => Results.Ok(new { status = "valid", purpose = Purpose(link), triesLeft = links.TriesLeft(link) }),
+            null or { IsOpen: false } => Results.Ok(new LinkCheck("invalid")),
+            _ when links.IsExpired(link) => Results.Ok(new LinkCheck("expired")),
+            { IsAwaitingApproval: true } => Results.Ok(new LinkCheck("pending")),
+            _ => Results.Ok(new LinkCheck("valid", Purpose(link), links.TriesLeft(link))),
         };
     }
 
@@ -190,14 +269,7 @@ internal static class EnrolmentEndpoints
 
         var kind = KindOf(link);
         await new EnrolmentState(kind, user.Id, link.Id, user.SecurityStamp).SaveAsync(context);
-        return Results.Ok(new
-        {
-            purpose = Purpose(link),
-            next = "password",
-            userName = user.UserName,
-            displayName = user.DisplayName,
-            roles = await users.GetRolesAsync(user),
-        });
+        return Results.Ok(new LinkOpened(Purpose(link), "password", user.UserName, user.DisplayName, await users.GetRolesAsync(user)));
     }
 
     // --- Shared steps -------------------------------------------------------------------------------
@@ -211,14 +283,8 @@ internal static class EnrolmentEndpoints
 
         var (state, user) = current;
         IList<string> roles = user is not null ? await users.GetRolesAsync(user) : state.Kind == EnrolmentKind.Setup ? [Roles.Admin] : [];
-        return Results.Ok(new
-        {
-            kind = KindName(state.Kind),
-            next = state.NextStep,
-            userName = user?.UserName ?? state.UserName,
-            displayName = user?.DisplayName ?? state.DisplayName,
-            roles,
-        });
+        return Results.Ok(new EnrolmentView(KindName(state.Kind), state.NextStep, user?.UserName ?? state.UserName,
+            user?.DisplayName ?? state.DisplayName, roles));
     }
 
     /// <summary>Setup step 2: the first administrator's user name, display name and password.</summary>
@@ -255,7 +321,7 @@ internal static class EnrolmentEndpoints
             PasswordHash = users.PasswordHasher.HashPassword(candidate, request.Password!),
             AuthenticatorKey = null,
         }).SaveAsync(context);
-        return Results.Ok(new { next = "authenticator" });
+        return Results.Ok(new EnrolmentStep("authenticator"));
     }
 
     /// <summary>
@@ -282,7 +348,7 @@ internal static class EnrolmentEndpoints
 
                 var chosen = current.State with { PasswordHash = users.PasswordHasher.HashPassword(user, password), AuthenticatorKey = null };
                 await chosen.SaveAsync(context);
-                return Results.Ok(new { next = chosen.NextStep });
+                return Results.Ok(new EnrolmentStep(chosen.NextStep));
 
             case EnrolmentKind.TwoFactorReset:
                 if (await users.IsLockedOutAsync(user))
@@ -298,7 +364,7 @@ internal static class EnrolmentEndpoints
                 }
 
                 await (current.State with { PasswordVerified = true, AuthenticatorKey = null }).SaveAsync(context);
-                return Results.Ok(new { next = "authenticator" });
+                return Results.Ok(new EnrolmentStep("authenticator"));
 
             default:
                 return ApiProblems.Problem(StatusCodes.Status409Conflict, "wrong-step", "This step does not apply.");
@@ -326,7 +392,7 @@ internal static class EnrolmentEndpoints
 
         var key = users.GenerateNewAuthenticatorKey();
         await (current.State with { AuthenticatorKey = key }).SaveAsync(context);
-        return Results.Ok(new { key = Totp.FormatKey(key), issuer = Issuer, userName = current.User?.UserName ?? current.State.UserName });
+        return Results.Ok(new NewAuthenticator(Totp.FormatKey(key), Issuer, current.User?.UserName ?? current.State.UserName));
     }
 
     private static async Task<IResult> QrCodeAsync(HttpContext context, GoldmarkUserManager users, SetupState setup, LinkStore links)
@@ -404,7 +470,7 @@ internal static class EnrolmentEndpoints
         }
 
         await EnrolmentEndAsync(context);
-        return Results.Ok(new { user = signedIn, recoveryCodes = codes });
+        return Results.Ok(new EnrolmentCompleted(signedIn, codes));
     }
 
     private static async Task<(GoldmarkUser, IReadOnlyList<string>)> CompleteSetupAsync(EnrolmentState state, string key, long step,
@@ -542,10 +608,10 @@ internal static class EnrolmentEndpoints
             // recovery code just proven starts setting up a new authenticator.
             await new EnrolmentState(EnrolmentKind.ChangeAuthenticator, user.Id, SecurityStamp: user.SecurityStamp, PasswordVerified: true)
                 .SaveAsync(context);
-            return Results.Ok(new { user = signedIn, recoveryCodesRemaining = remaining, next = "new-authenticator" });
+            return Results.Ok(new PasswordResetConfirmed(signedIn!, remaining, "new-authenticator"));
         }
 
-        return Results.Ok(new { user = signedIn, recoveryCodesRemaining = remaining });
+        return Results.Ok(new PasswordResetConfirmed(signedIn!, remaining));
     }
 
     /// <summary>
