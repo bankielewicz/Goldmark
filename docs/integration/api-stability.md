@@ -68,7 +68,9 @@ GET /api/v1/cis?q=erp HTTP/1.1
 Authorization: Bearer sxt_…
 ```
 
-- A token request needs no anti-forgery header and no cookie.
+- A request with `Authorization: Bearer sxt_…` is a token's request: its cookies are ignored, and it needs no
+  anti-forgery header on the operations a token reaches. Anything else in that header (a proxy's own bearer token,
+  Basic, Negotiate) leaves the request to its session.
 - A token reaches only the operations that name one of its scopes:
 
   | Scope | Operations |
@@ -79,9 +81,13 @@ Authorization: Bearer sxt_…
   | `relationships:write` | Add, change and delete a relationship |
 
   Users, types, the audit log and the tokens themselves stay with signed-in people.
-- Every token expires, at most 365 days after it was made, and stops at once when it is revoked, or when the Admin
-  who made it is disabled or loses the Admin role.
-- A wrong, expired or revoked token is 401 with `WWW-Authenticate: Bearer error="invalid_token"`; a token without
+- Every token expires: 30, 90 or 180 days after it was made, or at the end (UTC) of a date up to 365 days ahead,
+  so after a little under 366 days at most.
+- A token stops at once when it is revoked, or when the Admin who made it is disabled or loses the Admin role.
+  Locking that Admin's account ends their sessions and leaves the tokens working: to stop them, disable the account
+  or revoke the tokens.
+- A wrong, expired or revoked token is 401 with `WWW-Authenticate: Bearer error="invalid_token"`, whatever cookie
+  comes with it, one mistyped after `sxt_` included; a token without
   the operation's scope is 403 with `error="insufficient_scope"`.
 - Each token may make a number of requests a minute (600 unless the installation sets
   `Goldmark:Api:TokenRequestsPerMinute`). Past it the answer is 429 with code `rate-limited` and `Retry-After`, the

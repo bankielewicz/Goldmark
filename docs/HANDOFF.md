@@ -186,7 +186,17 @@ is next and waits for the owner's "APPROVED" (rule 1).
   Problem Details `unreadable-request` (`UseGoldmarkUnreadableRequests`); a new token's 201 has `Location`, and
   `GET /api/v1/tokens/{id}` answers there; `lockedUntil` ends in `Z`. Deferred: the audit log's rows wrapping at
   1440 px and two differences that are Fluent's own (#87), and dark mode's row hover contrast (#92).
-- **Tests:** the in-process suite is 1,084 tests (12 skipped); the integration suite is about 320 and takes about
+- **Review round 1 of 2** (the owner's `/code-review` of PR #91, nine findings, each checked against the code
+  first; DEC-048 items 15 to 19, which say which fixes had a test seen to fail first). Fixed: only `Authorization: Bearer sxt_…` makes a token request, so a
+  sign-on proxy's own bearer token leaves a request to its session (`PresentsApiToken`); a token spares the
+  anti-forgery token only on an endpoint that names a scope; the audit log no longer asks for the token list
+  without end when its address holds a token it can't match; Create token and Revoke token no longer claim that
+  nothing happened when the answer was lost; `api-stability.md` says how long a custom date lasts. Kept on the
+  owner's word: a lock leaves its account's tokens working, a custom date counts whole days, the rate limiter
+  runs after authentication. Deferred: #93 and #94. CodeQL's one alert, in the boards' export
+  (`slice-8-boards.html`, its own loader), was dismissed on the owner's word; later slices should commit unpacked
+  board files, as slices 3 to 7 did, since a bundled export brings its loader script with it.
+- **Tests:** the in-process suite is 1,094 tests (12 skipped); the integration suite is about 320 and takes about
   19 minutes with every response checked. The browser tests gained `web/e2e/tokens.spec.ts`.
 
 ### Slice 7 (merged), for reference
@@ -654,6 +664,8 @@ And for slice 24:
 | #80 Dependabot doesn't update the `Dockerfile`'s base images (`ARG` defaults), so the SDK and runtime images fall behind | unplaced (`deferred`, owner, 2026-11-18: "A. Issue to look into") |
 | #87 screens that differ from earlier slices' boards, and table widths beside the navigation; items 8 to 21 are the app-wide differences the slice 8 boards draw too (DEC-048 item 10) | unplaced (`deferred`, owner, 2026-11-20 and 2026-11-23) |
 | #92 dark mode: a table row's hover colour drops a link's contrast to about 3.9:1 (Search, Relationships, the audit log) | unplaced (`deferred`, owner, 2026-11-30, DEC-048 item 14) |
+| #93 a token request ends in 500 when its database connection breaks while its use is recorded | unplaced (`deferred`, owner, 2026-11-30, DEC-048 item 19) |
+| #94 Back or Forward held by the leave prompt leaves two extra history entries | unplaced (`deferred`, owner, 2026-11-30, DEC-048 item 19) |
 | Dependabot PR #83: the .NET SDK to 11.0.100, a major version (`global.json` and the `Dockerfile`'s SDK image change together, DEC-004) | owner |
 | Licensing (LICENSE, NOTICE, CONTRIBUTING/DCO, CODE_OF_CONDUCT) | owner decision (DEC-001) |
 

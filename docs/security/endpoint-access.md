@@ -36,10 +36,15 @@ A script presents an API token as `Authorization: Bearer sxt_…`: `sxt_` and 43
 from 32 random bytes. Goldmark keeps only the SHA-256 of the whole secret and its last four characters
 (NFR-SEC-5); the secret is in no log, no audit entry and no response but the one that creates the token.
 
-- **A request that presents a bearer token is authenticated by that token alone**, and any cookie
+- **A request that presents an API token is authenticated by that token alone**, and any cookie
   that comes with it is ignored (the default scheme, `Goldmark.SessionOrToken`, forwards it to the
-  token scheme). Any other request, one with another `Authorization` scheme such as a proxy's Basic or
-  Negotiate included, is authenticated by the session cookie, as before.
+  token scheme). It presents one when an `Authorization` value is the Bearer scheme with a token that
+  starts with `sxt_`, in any case, so a mistyped token is refused and never falls back to a session. Any
+  other request is authenticated by the session cookie, as before: one with another scheme, such as a
+  proxy's Basic or Negotiate, and one with another system's bearer token, as a sign-on proxy adds
+  (DEC-048 item 15).
+- **Locking an account doesn't stop the tokens it created**; disabling it, or taking away its Admin
+  role, revokes them (DEC-048 items 8 and 16).
 - **A token reaches only an endpoint that names a scope the token has** (the Token scope column below:
   `cis:read`, `cis:write`, `relationships:read`, `relationships:write`); roles never apply to it.
   Everywhere else it gets 403 Problem Details with `WWW-Authenticate: Bearer error="insufficient_scope"`:
@@ -50,9 +55,10 @@ from 32 random bytes. Goldmark keeps only the SHA-256 of the whole secret and it
   headers and `no-store` a session gets, and `WWW-Authenticate: Bearer error="invalid_token"`. Expiry
   and revocation are judged by the database's clock on every request, so a revoked token stops working
   at once.
-- **No anti-forgery token**: NFR-SEC-2 asks for one on cookie-authenticated changes, and a browser never
-  sends an `Authorization` header across sites by itself. A request whose token fails is checked as one
-  without a token.
+- **No anti-forgery token where a token may act**, on an endpoint that names a scope: NFR-SEC-2 asks for
+  one on cookie-authenticated changes, and a browser never sends an `Authorization` header across sites by
+  itself. A request whose token fails is checked as one without a token, and on an anonymous
+  state-changing endpoint (sign-in, setup, the links) a valid token spares nothing (DEC-048 item 15).
 - **A token acts as itself**, never as the Admin who created it: its changes are audited by the usual
   actions with the token as actor (type `Token`), and `ChangedBy` holds `token:` and its ID, which a CI's
   `changedBy`, a relationship's and a history entry's `by` give as `kind: "token"` with the token's
@@ -72,8 +78,8 @@ from 32 random bytes. Goldmark keeps only the SHA-256 of the whole secret and it
 The M6 tests check that every non-anonymous endpoint answers 401 without credentials, 401 to a malformed
 bearer token and 401 to a password-only sign-in, every Admin, AuditReader and CiEditor endpoint 403 to a
 signed-in Viewer, every state-changing endpoint 400 without the anti-forgery token when a session or
-nobody sends it, and that a token with every scope reaches exactly the endpoints that name a scope,
-without the anti-forgery token, and gets 403 from the others.
+nobody sends it or a token sends it to an endpoint that names no scope, and that a token with every scope
+reaches exactly the endpoints that name a scope, without the anti-forgery token, and gets 403 from the others.
 
 ## Anonymous by design
 

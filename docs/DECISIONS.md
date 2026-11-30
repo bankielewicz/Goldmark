@@ -2721,7 +2721,8 @@ smoke test, with a rotation check added, passes (Playwright 10/10).
   Deprecation/Sunset, `docs/integration/api-stability.md`; `/api/v1/health` decision; the CI partial save, PATCH
   (#48, DEC-044 item 11)", done when "US-06/54; US-50 infrastructure …; CI fails on an unreviewed breaking OpenAPI
   diff; #48 closed" (screen 18). Issue #35 (strict ISO 8601 times in the audit API) belongs here too (DEC-041 item 7,
-  DEC-044 item 5). Items 1 to 8 (2026-11-22), 9 to 11 (2026-11-23) and 12 to 14 (2026-11-30) are the owner's, each by
+  DEC-044 item 5). Items 1 to 8 (2026-11-22), 9 to 11 (2026-11-23), 12 to 14 and, after the code review of PR #91,
+  15 to 19 (2026-11-30) are the owner's, each by
   AskQuestion with the options as asked; the rest were settled without asking, each with its reason, and are the owner's to change in
   review.
 - **1. The OpenAPI document is built from the endpoints** (owner: "A. Microsoft's OpenAPI package
@@ -2816,10 +2817,54 @@ smoke test, with a rotation check added, passes (Playwright 10/10).
   header names the existing `GET /api/v1/tokens/{id}/usage` and the new operation goes; C, no `Location` and no new
   operation). A locked account's `lockedUntil` ends in `Z` like every other time. Rejected for the three together: A,
   defer all three to an issue; C, list them in the PR only.
+- **15. Only `Authorization: Bearer sxt_…` makes a token request** (owner, on the code review of PR #91: "Only
+  Bearer sxt_ (Recommended)"). Until then any `Bearer` value did, which the list below had settled without asking:
+  behind a sign-on proxy that adds its own bearer token to every request, the second sign-in step answered 403 and
+  every request of a session 401 (reproduced in a test first). Now a value of the Bearer scheme whose token starts
+  with `sxt_`, in any case, is a token's request, authenticated by the token alone, so a mistyped or unknown token
+  is still 401 and never a session; any other value leaves the request to its session, its anti-forgery token
+  included, and with no session it is a request without credentials (401, no bearer challenge). Whoever can send
+  such a request could also leave the header out, so nothing opens. With it, from the same review (owner: "Fix
+  four, defer two (Recommended)"): a token spares the anti-forgery token only where it may act, on an endpoint that
+  names a scope; on an anonymous endpoint (sign-in, setup, the links), which a valid token reached without one, it
+  spares nothing. Rejected: B, keep any Bearer and note it under #31.
+- **16. A lock leaves the tokens its account created** (owner: "Keep, and say so (Recommended)"). Item 8 named
+  disabling the account and taking away Admin; a lock ends the person's sessions and stops their sign-in, is meant
+  to be undone, and Unlock could not bring a revoked token back. To stop an account's tokens, disable it or revoke
+  them; `api-stability.md` and `endpoint-access.md` say so, and a test holds it. Rejected: B, a lock revokes them
+  too, each audited with the reason `creator-locked`; C, decide later.
+- **17. "At most 365 days" counts whole days** (owner, asked afresh because the building session had settled it:
+  "A. Keep whole days (Recommended)"): a custom date up to 365 days ahead lasts to the end of that day in UTC, a
+  little under 366 days, as the Notes board's item 5 says; `api-stability.md` now says exactly that. Rejected: B,
+  the last date 364 days ahead, so no token lasts longer than 365 times 24 hours.
+- **18. The rate limiter stays after authentication** (owner, asked afresh for the same reason: "A. Keep it after
+  (Recommended)"): the per-token limit counts by the token that authenticated a request, so it has to know the
+  token. Rejected: B, the sign-in limits before authentication again, as DEC-040 had them, by middleware of our
+  own, since ASP.NET Core's limiter runs once for a request.
+- **19. Review round 1 of 2: the owner's `/code-review` of PR #91** (nine findings, each checked against the code
+  before any was fixed; owner: "Fix four, defer two (Recommended)"). Fixed: items 15 and 17's sentence; the audit
+  log asked for the token list without end when its address held a token it couldn't match, an ID in capitals or
+  no token's ID (an ID is now read in small letters, and a token asked for is kept even when none has that ID);
+  after no answer or a server error, Create token said "No token was created." and Revoke token "It still works.",
+  though the change may have been made and a new token's secret is then lost (the bar now says what to check, and
+  the list reads again). Seen to fail before the fix: item 15's two rules, in process and against SQL Server (the
+  sign-in step's 403 behind a proxy's token among them), and the endless requests (the browser test counted 177
+  in 1.5 seconds on the old page, for an ID no token has). Reasoned, not run: the same fault for an ID in capitals,
+  and the dialogs' new sentences and the list read, whose checks were only seen to pass with the fix; the sentence
+  of item 17 has no test. Deferred to issues: a token request that ends in 500 when its
+  connection breaks while its use is recorded (#93); the two history entries a held Back or Forward leaves (#94).
+  Rejected: B, fix all six; C, fix the first and the sentence only; D, fix nothing now. CodeQL's required check
+  failed on one alert, `js/xss-through-dom` in `docs/design/screens/slice-8/slice-8-boards.html`: the loader script
+  of the boards' bundled export, which builds the page from the file's own content and is never shipped or served.
+  Owner: "Dismiss this one alert (Recommended)"; dismissed as won't fix, the scan left as wide as it was. Rejected:
+  B, unpack the boards as slices 3 to 7 have them; C, exclude `docs/design/` from the scan; D, leave it to the
+  owner.
 - **Settled without asking, open to veto:**
   - *A token request needs no anti-forgery token.* NFR-SEC-2 asks for it on cookie-authenticated changes; a
     browser never sends an `Authorization` header across sites by itself, so a request that presents a bearer
-    token is authenticated by the token alone and the session cookie is ignored for it.
+    token is authenticated by the token alone and the session cookie is ignored for it. Narrowed by the owner in
+    item 15: a token request is one with `Bearer sxt_…`, and it spares the anti-forgery token only on an endpoint
+    that names a scope.
   - *A token acts as itself*, never as the Admin who created it: the PRD's `ApiToken` table has no user. The audit
     log names it (actor type `Token`), and `ChangedBy` holds `token:<id>`, which a CI's history resolves to the
     token's name (the boards' "owner sync · API token"; DEC-047 item 6 kept `ChangedBy` open for such sources).
@@ -2838,12 +2883,14 @@ smoke test, with a rotation check added, passes (Playwright 10/10).
   - *Deprecation and Sunset* (US-54, RFC 9745 and RFC 8594) are endpoint metadata that adds both headers and marks
     the operation deprecated in the document; no v1 endpoint is deprecated yet.
   - *A token is presented only as `Authorization: Bearer`*, as US-06 says. A request with another scheme in that
-    header (a proxy's Basic or Negotiate) is not a token request and keeps using its session. A wrong, expired or
+    header (a proxy's Basic or Negotiate) is not a token request and keeps using its session; nor, since item 15,
+    is another system's bearer token. A wrong, expired or
     revoked token is 401 with `WWW-Authenticate: Bearer error="invalid_token"`; a token without the endpoint's
     scope is 403 with `error="insufficient_scope"`.
   - *The middleware order is now routing, authentication, rate limiter, authorization* (DEC-040 named the limiter
     before authentication): the per-token limit counts requests by the token that authenticated them, so it must
-    run after authentication. The sign-in limits count by client address and are unchanged.
+    run after authentication. The sign-in limits count by client address and are unchanged. The owner's since
+    item 18.
   - *Every 429 is Problem Details* with code `rate-limited` and `Retry-After` in seconds, the sign-in limits'
     too, whose 429 had an empty body: one answer for scripts and the web app. The per-token limit is the setting
     `Goldmark:Api:TokenRequestsPerMinute` (600 by default, 1 to 100,000).
@@ -2867,7 +2914,7 @@ smoke test, with a rotation check added, passes (Playwright 10/10).
     that the change revoked meanwhile is answered as one revoked already (409 `not-active`). Both deadlocks were
     reproduced in tests first; the losing request had answered 500.
   - *"At most 365 days" counts whole days* (item 5): a custom date 365 days ahead lasts to the end of that day in
-    UTC, a little under 366 days (the Notes board's item 5).
+    UTC, a little under 366 days (the Notes board's item 5). The owner's since item 17.
   - *The document isn't served.* `spec/openapi/v1.json` in the repository is the published document; no endpoint
     is added, so the endpoint inventory and `docs/security/endpoint-access.md` don't change. It holds nothing of
     one installation or one run (no host, no time), is the same bytes rendered on Linux and on Windows, and

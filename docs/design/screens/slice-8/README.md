@@ -128,6 +128,10 @@ Where the Notes board and the markup differ the other way:
 Where the boards are silent, the code does this:
 - Moving away inside the app while a new token is shown asks "Leave this page?" (an alert dialog, focus on "Stay on
   this page"); a reload or a closed tab gets the browser's own prompt.
+- After no answer or a server error, Create token and Revoke token can't know whether the change was made, so the
+  shared error bar says "Couldn’t create the token. If the list shows it all the same, revoke it: its secret can’t be
+  shown again." and "Couldn’t revoke the token. It may still work: check its status in the list.", and the list
+  behind the dialog reads again (the review of PR #91).
 - A copy that fails shows an error Toast ("Couldn’t copy to the clipboard. The token is selected, so you can copy
   it yourself.") and selects the token.
 - "Expires today" on a token's last day and "Expires in 1 day" the day before, counted in calendar days to the date
