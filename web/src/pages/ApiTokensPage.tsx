@@ -772,7 +772,9 @@ export function ApiTokensPage() {
           {usageContent}
         </OverlayDrawer>
       ) : null}
-      {creating ? <CreateTokenDialog onCancel={cancelCreate} onCreated={onCreated} /> : null}
+      {creating ? (
+        <CreateTokenDialog onCancel={cancelCreate} onCreated={onCreated} onUnconfirmed={() => void load()} />
+      ) : null}
       {revoking ? (
         <RevokeDialog
           token={revoking}
@@ -868,9 +870,12 @@ function LastUsed({ at, now }: { at: string | null; now: Date }) {
 function CreateTokenDialog({
   onCancel,
   onCreated,
+  onUnconfirmed,
 }: {
   onCancel: () => void;
   onCreated: (token: CreatedToken) => void;
+  /** The request got no answer or a server error: the token may exist all the same, so the list reads again. */
+  onUnconfirmed: () => void;
 }) {
   const styles = useStyles();
   const [name, setName] = useState('');
@@ -921,6 +926,7 @@ function CreateTokenDialog({
         window.setTimeout(() => target?.current?.focus(), 0);
       } else {
         setProblem(failure);
+        if (failure.isUnavailable) onUnconfirmed();
       }
     } finally {
       setBusy(false);
@@ -939,7 +945,7 @@ function CreateTokenDialog({
                   <ErrorBar
                     error={problem}
                     onRetry={() => void submit()}
-                    message="Couldn’t create the token. No token was created."
+                    message="Couldn’t create the token. If the list shows it all the same, revoke it: its secret can’t be shown again."
                   />
                 ) : (
                   <Notice intent="error">{problem.message}</Notice>
@@ -1092,7 +1098,7 @@ function RevokeDialog({
   token: ApiToken;
   onCancel: () => void;
   onRevoked: () => void;
-  /** It was revoked or expired meanwhile: the list reads again. */
+  /** It was revoked or expired meanwhile, or the request got no answer and may have revoked it: the list reads again. */
   onStale: () => void;
 }) {
   const styles = useStyles();
@@ -1109,7 +1115,7 @@ function RevokeDialog({
     } catch (error) {
       const failure = asApiError(error);
       setProblem(failure);
-      if (failure.status === 404 || failure.status === 409) onStale();
+      if (failure.status === 404 || failure.status === 409 || failure.isUnavailable) onStale();
     } finally {
       setBusy(false);
     }
@@ -1126,7 +1132,7 @@ function RevokeDialog({
                 <ErrorBar
                   error={problem}
                   onRetry={() => void revoke()}
-                  message="Couldn’t revoke the token. It still works."
+                  message="Couldn’t revoke the token. It may still work: check its status in the list."
                 />
               ) : (
                 <Notice intent="error">{problem.message}</Notice>

@@ -222,7 +222,22 @@ export function tokenActor(id: string): string {
   return `token:${id}`;
 }
 
-/** A token's ID from an audit log actor filter, or null for anything else. */
+/**
+ * A token's ID from an audit log actor filter, or null for anything else: in small letters, as the API gives IDs, so
+ * an address written in capitals names the same token.
+ */
 export function tokenOfActor(actor: string): string | null {
-  return actor.startsWith('token:') ? actor.slice('token:'.length) : null;
+  return actor.startsWith('token:') ? actor.slice('token:'.length).toLowerCase() : null;
+}
+
+/**
+ * The token names the audit log knows once it has asked for them (`GET /api/v1/tokens`) because of the token `asked`:
+ * every token's name, and `asked` itself with null when no token has that ID, so a miss isn't asked again.
+ */
+export function namesAfterLookup(
+  known: Readonly<Record<string, string | null>>,
+  tokens: readonly { id: string; name: string }[],
+  asked: string,
+): Record<string, string | null> {
+  return { ...known, [asked]: null, ...Object.fromEntries(tokens.map((token) => [token.id, token.name])) };
 }

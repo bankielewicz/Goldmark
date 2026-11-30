@@ -16,6 +16,7 @@ import {
   isCustomDateInRange,
   lastUsedText,
   maskedToken,
+  namesAfterLookup,
   tokenActor,
   tokenCount,
   tokenOfActor,
@@ -162,5 +163,22 @@ describe('the audit log’s filter for a token', () => {
     assert.equal(tokenOfActor(`token:${id}`), id);
     assert.equal(tokenOfActor(id), null);
     assert.equal(tokenOfActor('System'), null);
+  });
+
+  it('reads an ID in capitals in small letters, as the API gives IDs (the review of PR #91)', () => {
+    const id = '0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b';
+    assert.equal(tokenOfActor(`token:${id.toUpperCase()}`), id);
+  });
+
+  it('keeps a token it asked the names for, found or not, so a miss is asked once', () => {
+    const asked = '0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b';
+    const other = '0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c';
+    const known = namesAfterLookup({}, [{ id: other, name: 'owner sync' }], asked);
+    assert.deepEqual(known, { [asked]: null, [other]: 'owner sync' });
+    assert.equal(Object.hasOwn(known, asked), true);
+    assert.deepEqual(namesAfterLookup(known, [{ id: asked, name: 'nightly export' }], asked), {
+      [asked]: 'nightly export',
+      [other]: 'owner sync',
+    });
   });
 });

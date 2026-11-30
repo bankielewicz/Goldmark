@@ -64,7 +64,7 @@ import { followLink, navigate, useLocation } from '../router';
 import { isAdmin, useSession } from '../session';
 import { useWide } from '../shell/AppShell';
 import { PageHeader } from '../shell/PageHeader';
-import { expiryText, maskedToken, tokenOfActor } from '../tokens';
+import { expiryText, maskedToken, namesAfterLookup, tokenOfActor } from '../tokens';
 import { comboboxExpandIcon } from '../ui/combobox';
 import { downloadBlob, ErrorBar } from '../ui/common';
 import { TypeIcon } from '../ui/inventory';
@@ -887,8 +887,9 @@ export function AuditPage() {
   // other, the new field takes the focus the old one had.
   const actorBox = useRef<HTMLDivElement>(null);
   const [focusActor, setFocusActor] = useState(false);
-  // Token names an Admin can read (`GET /api/v1/tokens`), for a token filter no loaded entry names.
-  const [tokenNames, setTokenNames] = useState<Record<string, string>>({});
+  // Token names an Admin can read (`GET /api/v1/tokens`), for a token filter no loaded entry names. The token asked
+  // for stays in it even when none has that ID (null), so a miss is asked once and not without end.
+  const [tokenNames, setTokenNames] = useState<Record<string, string | null>>({});
   const problem = rangeProblem(filters);
 
   const apply = (next: Filters) => navigate(`/audit${pageQuery(next)}`, { replace: true });
@@ -900,7 +901,7 @@ export function AuditPage() {
     let cancelled = false;
     api<{ tokens: { id: string; name: string }[] }>('GET', '/api/v1/tokens')
       .then(({ data }) => {
-        if (!cancelled) setTokenNames(Object.fromEntries(data.tokens.map((t) => [t.id, t.name])));
+        if (!cancelled) setTokenNames((known) => namesAfterLookup(known, data.tokens, actorToken));
       })
       .catch(() => undefined);
     return () => {

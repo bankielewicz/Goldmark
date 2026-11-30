@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Request } from '@playwright/test';
 
 import {
   admin,
@@ -39,6 +39,11 @@ async function shotsAt(page: Page, name: string) {
     await shot(page, `${name}-${width}`);
   }
   await page.setViewportSize(size);
+}
+
+/** A read of the token list (`GET /api/v1/tokens`). */
+function isTokenList(request: Request): boolean {
+  return request.method() === 'GET' && new URL(request.url()).pathname === '/api/v1/tokens';
 }
 
 /**
@@ -360,12 +365,19 @@ test.describe('slice 8 screens', () => {
     await shot(page, 'create-refused');
     await page.unrouteAll({ behavior: 'wait' });
 
-    // The request fails: the shared error bar with Retry, and what was typed stays.
+    // The request fails: the shared error bar with Retry, and what was typed stays. The answer may have been lost after
+    // the token was made, so the bar doesn't say that none was, and the list behind the dialog reads again.
     await page.route('**/api/v1/tokens', (route) =>
       route.request().method() === 'POST' ? route.fulfill(serverError) : route.continue(),
     );
+    const readAfterCreate = page.waitForRequest(isTokenList);
     await dialog.getByRole('button', { name: 'Create token' }).click();
-    await expect(dialog.getByText('Couldn’t create the token. No token was created.')).toBeVisible();
+    await expect(
+      dialog.getByText(
+        'Couldn’t create the token. If the list shows it all the same, revoke it: its secret can’t be shown again.',
+      ),
+    ).toBeVisible();
+    await readAfterCreate;
     await expect(name).toHaveValue('e2e owner sync');
     await accessibleInBothThemes(page, 'Create token, the request failed');
     await page.unrouteAll({ behavior: 'wait' });
@@ -538,6 +550,7 @@ test.describe('slice 8 screens', () => {
     // "Open in audit log": the audit log filtered to the token, shown as its Tag.
     await usage.getByRole('link', { name: 'Open in audit log' }).click();
     await expect(page).toHaveURL(/\/audit\?actor=token%3A/);
+    const tokenId = (new URL(page.url()).searchParams.get('actor') ?? '').slice('token:'.length);
     // At the boards' 1440 px: Actor holds the token's Tag in 280 px, Action keeps its 200 px, each arrow in its box.
     await page.setViewportSize({ width: 1440, height: 900 });
     const tag = page.getByRole('listbox', { name: 'Chosen actor' }).getByRole('option', {
@@ -597,6 +610,26 @@ test.describe('slice 8 screens', () => {
     expect((await auditFilters(page)).arrowsOutside).toEqual([]);
     await page.setViewportSize({ width: 1280, height: 720 });
 
+    // An address whose token the entries don't name, no token's ID or a token's ID in capitals, asks for the tokens at
+    // most once and names the token when there is one: it once asked without end (the review of PR #91).
+    for (const [id, tagName] of [
+      ['00000000-0000-4000-8000-000000000000', 'API token'],
+      [tokenId.toUpperCase(), 'API token: e2e owner sync'],
+    ] as const) {
+      let asked = 0;
+      const count = (request: Request) => {
+        if (isTokenList(request)) asked += 1;
+      };
+      page.on('request', count);
+      await page.goto(`/audit?actor=token:${id}`);
+      await expect(
+        page.getByRole('listbox', { name: 'Chosen actor' }).getByRole('option', { name: tagName }),
+      ).toBeVisible();
+      await page.waitForTimeout(1500);
+      page.off('request', count);
+      expect(asked, `GET /api/v1/tokens for token:${id}`).toBeLessThanOrEqual(1);
+    }
+
     // Revoke: the alert dialog, focus on Cancel; a failure in the dialog, then Retry; the Toast; the row reads Revoked.
     await page.goto('/api-tokens');
     await page.getByRole('button', { name: 'Actions for e2e owner sync' }).click();
@@ -629,9 +662,14 @@ test.describe('slice 8 screens', () => {
     await accessibleInBothThemes(page, 'Revoke token, refused');
     await shot(page, 'revoke-refused');
     await page.unrouteAll({ behavior: 'wait' });
+    // The answer may have been lost after the token was revoked: the bar doesn't say it still works, and the list reads again.
     await page.route('**/api/v1/tokens/*/revoke', (route) => route.fulfill(serverError));
+    const readAfterRevoke = page.waitForRequest(isTokenList);
     await revoke.getByRole('button', { name: 'Revoke token' }).click();
-    await expect(revoke.getByText('Couldn’t revoke the token. It still works.')).toBeVisible();
+    await expect(
+      revoke.getByText('Couldn’t revoke the token. It may still work: check its status in the list.'),
+    ).toBeVisible();
+    await readAfterRevoke;
     await accessibleInBothThemes(page, 'Revoke token, it failed');
     await page.unrouteAll({ behavior: 'wait' });
     await revoke.getByRole('button', { name: 'Retry' }).click();
