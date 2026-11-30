@@ -802,8 +802,10 @@ test.describe('slice 8 screens', () => {
     await shot(page, 'phone-usage');
 
     // The audit log's entry for the token made with a custom date: what it is about drawn as the key, the name and
-    // "· API token" 6 px apart; its last four in the body font; its expiry in Create token's words.
-    await page.setViewportSize({ width: 1280, height: 720 });
+    // "· API token" 6 px apart; its last four in the body font; its expiry in Create token's words. Measured in a
+    // window wide enough for the three to share a line: the table's columns are equal, and in a narrower one
+    // "· API token" wraps under the name, as the cell's other kinds do (issue #87, table widths).
+    await page.setViewportSize({ width: 1920, height: 1080 });
     await page.goto('/audit?action=token.created');
     const createdEntry = page.getByRole('row', { name: /API token created/ }).filter({ hasText: 'e2e reader' });
     expect(await gaps(createdEntry.getByRole('cell').nth(4))).toEqual([6, 6]);
