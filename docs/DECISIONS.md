@@ -2811,8 +2811,11 @@ smoke test, with a rotation check added, passes (Playwright 10/10).
   in every environment (`ThrowOnBadRequest` off), since in Development, where `dotnet run` starts, it would throw
   instead and the developer error page would answer. `POST /api/v1/tokens` answers
   201 with `Location`, and `GET /api/v1/tokens/{id}` (Admin, never a token) answers there with the token as the
-  list has it, since a `Location` that nothing answers would be worse than none. A locked account's `lockedUntil`
-  ends in `Z` like every other time. Rejected: A, defer all three to an issue; C, list them in the PR only.
+  list has it, since a `Location` that nothing answers would be worse than none. That operation is new to v1 and no
+  plan had asked for it, so the owner was asked again: "A. Keep the new operation (Recommended)" (rejected: B, the
+  header names the existing `GET /api/v1/tokens/{id}/usage` and the new operation goes; C, no `Location` and no new
+  operation). A locked account's `lockedUntil` ends in `Z` like every other time. Rejected for the three together: A,
+  defer all three to an issue; C, list them in the PR only.
 - **Settled without asking, open to veto:**
   - *A token request needs no anti-forgery token.* NFR-SEC-2 asks for it on cookie-authenticated changes; a
     browser never sends an `Authorization` header across sites by itself, so a request that presents a bearer

@@ -185,7 +185,7 @@ is next and waits for the owner's "APPROVED" (rule 1).
 - **Three inconsistencies fixed on the owner's word** (DEC-048 item 14): a request the binding can't read is
   Problem Details `unreadable-request` (`UseGoldmarkUnreadableRequests`); a new token's 201 has `Location`, and
   `GET /api/v1/tokens/{id}` answers there; `lockedUntil` ends in `Z`. Deferred: the audit log's rows wrapping at
-  1440 px and two differences that are Fluent's own (#87), and dark mode's row hover contrast (a new issue).
+  1440 px and two differences that are Fluent's own (#87), and dark mode's row hover contrast (#92).
 - **Tests:** the in-process suite is 1,084 tests (12 skipped); the integration suite is about 320 and takes about
   19 minutes with every response checked. The browser tests gained `web/e2e/tokens.spec.ts`.
 
@@ -653,6 +653,7 @@ And for slice 24:
 | Dependabot PRs #42 (axe 4.14, Playwright 1.64.1) and #43 (React 19.3.1 without React DOM): axe 4.14 enables Label in Name, which the account button failed; React DOM throws error 527 for any other React version. With them, `RightsAtStartTests` raced on fast runners (main red after #44) | replaced by PR #50, merged as `53d65b4` (owner, 2026-10-23, all "A"): both bumps, the `react` Dependabot group, the account button named "AP, Account: …", the test fixed |
 | #80 Dependabot doesn't update the `Dockerfile`'s base images (`ARG` defaults), so the SDK and runtime images fall behind | unplaced (`deferred`, owner, 2026-11-18: "A. Issue to look into") |
 | #87 screens that differ from earlier slices' boards, and table widths beside the navigation; items 8 to 21 are the app-wide differences the slice 8 boards draw too (DEC-048 item 10) | unplaced (`deferred`, owner, 2026-11-20 and 2026-11-23) |
+| #92 dark mode: a table row's hover colour drops a link's contrast to about 3.9:1 (Search, Relationships, the audit log) | unplaced (`deferred`, owner, 2026-11-30, DEC-048 item 14) |
 | Dependabot PR #83: the .NET SDK to 11.0.100, a major version (`global.json` and the `Dockerfile`'s SDK image change together, DEC-004) | owner |
 | Licensing (LICENSE, NOTICE, CONTRIBUTING/DCO, CODE_OF_CONDUCT) | owner decision (DEC-001) |
 
