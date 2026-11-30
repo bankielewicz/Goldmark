@@ -95,6 +95,14 @@ Light at 1440 px unless the title says otherwise.
   DEC-048 item 10): table headers and field labels in regular weight, error bars without a bold headline and cause,
   Fluent's toast, pill-shaped badges, the shell's padding, the rail on a phone, crumbs without a link rendered as
   buttons, the scrolling box's role, and five older ones in the audit log.
+- At 1440 px, the width the boards are drawn at, an audit log row's Actor and Affected cells wrap to two lines (the
+  "API token" badge above the key and name), where board 45 draws them on one: the board's table sizes its columns
+  to their content, and Fluent's table, used since slice 4, gives every column the same width. People's and CIs'
+  rows wrap the same way. It stays with issue #87's table widths (owner, 2026-11-30, "A. Leave it to issue #87
+  (Recommended)"; DEC-048 item 13); the browser test measures the row's 6 px gaps in a 1920 px window.
+- Two more that are Fluent's own behaviour across the app, deferred with it to issue #87, items 22 and 23 (owner,
+  2026-11-30; DEC-048 item 14): on a phone a dialog's buttons stack at full width, where board 29 draws Cancel and
+  Create token side by side; a radio's circle sits 12 px from its text, where board 29 draws 6 px.
 
 Where the Notes board or an approved screen and a board's markup differ, the code follows the Notes board or the
 screen (owner, 2026-11-23, "A. Keep them as built …"; DEC-048 item 11):
