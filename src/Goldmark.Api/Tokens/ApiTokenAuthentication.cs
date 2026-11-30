@@ -41,16 +41,17 @@ internal static class ApiTokenPrincipal
         principal.IsApiToken() && principal.HasClaim(GoldmarkClaims.Scope, scope);
 
     /// <summary>
-    /// Whether the request presents a bearer token (DEC-048): it is then authenticated by that token alone, and its
-    /// cookies are ignored. Another <c>Authorization</c> scheme, such as a proxy's Basic or Negotiate, leaves the request
-    /// to the session cookie as before.
+    /// Whether the request presents an API token (DEC-048 item 15): an <c>Authorization</c> value of the Bearer scheme
+    /// whose token starts as Goldmark's do (<see cref="ApiTokenSecret.StartsAsToken"/>). It is then authenticated by
+    /// that token alone, mistyped or unknown ones included, and its cookies are ignored. Anything else in that header
+    /// leaves the request to the session cookie: a proxy's Basic or Negotiate, and another system's bearer token, as
+    /// a sign-on proxy adds to every request.
     /// </summary>
-    public static bool PresentsBearerToken(this HttpRequest request)
+    public static bool PresentsApiToken(this HttpRequest request)
     {
         foreach (var value in request.Headers.Authorization)
         {
-            if (value is not null && (value.Equals(ApiTokenSecret.BearerScheme, StringComparison.OrdinalIgnoreCase)
-                || value.StartsWith(ApiTokenSecret.BearerScheme + " ", StringComparison.OrdinalIgnoreCase)))
+            if (value is not null && ApiTokenSecret.StartsAsToken(value))
             {
                 return true;
             }
@@ -61,7 +62,8 @@ internal static class ApiTokenPrincipal
 }
 
 /// <summary>
-/// The <see cref="AuthSchemes.Token"/> scheme (DEC-048): reads <c>Authorization: Bearer sxt_…</c> and finds the token by
+/// The <see cref="AuthSchemes.Token"/> scheme (DEC-048), for a request that presents an API token
+/// (<see cref="ApiTokenPrincipal.PresentsApiToken"/>): reads <c>Authorization: Bearer sxt_…</c> and finds the token by
 /// the SHA-256 of its secret, if it is active now, in one statement. A malformed, unknown, expired or revoked token
 /// fails, and the request is answered 401 with the Problem Details, security headers and <c>no-store</c> a session's
 /// gets, plus RFC 6750's <c>WWW-Authenticate</c>; a token an endpoint's policy refuses gets 403.

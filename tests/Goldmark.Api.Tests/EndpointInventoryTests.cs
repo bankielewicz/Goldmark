@@ -121,14 +121,17 @@ public sealed class EndpointInventoryTests(GoldmarkFactory factory) : IClassFixt
             ["API tokens: usage"] = ("GET", "/api/v1/tokens/{id:guid}/usage", AccessPolicy.Admin, null),
         };
 
-    /// <summary>Bearer tokens that are no API token: each must be 401, never a session.</summary>
+    /// <summary>
+    /// Bearer tokens that start as an API token (<c>sxt_</c>, in any case) and are none: each must be 401, never a
+    /// session. Another system's bearer token, as a sign-on proxy adds, is no token request (DEC-048 item 15).
+    /// </summary>
     public static readonly IReadOnlyList<string> MalformedTokens =
     [
         "Bearer sxt_short",
         "Bearer " + TestSecrets.BearerToken,
         "Bearer " + TestSecrets.ApiToken + "!",
         "bearer " + TestSecrets.ApiToken.ToLowerInvariant() + "x",
-        "Bearer",
+        "Bearer SXT_" + TestSecrets.ApiToken[4..],
     ];
 
     [Fact]
@@ -250,25 +253,36 @@ public sealed class EndpointInventoryTests(GoldmarkFactory factory) : IClassFixt
     }
 
     [Fact]
-    public async Task A_request_an_API_token_authenticated_needs_no_antiforgery_token_and_any_other_still_does()
+    public async Task A_request_an_API_token_authenticated_needs_no_antiforgery_token_where_a_token_may_act_and_any_other_still_does()
     {
         using var scope = factory.Services.CreateScope();
         var reached = new object();
         var token = ApiTokenPrincipal.Create(Guid.CreateVersion7(), "owner sync", TokenScopes.All);
         var session = AuthSetup.SessionPrincipal(new GoldmarkUser { Id = Guid.NewGuid(), UserName = "pat.admin" }, [Roles.Admin]);
+        var endpoints = Endpoints();
+        var scoped = endpoints.First(e => e.Metadata.GetMetadata<EndpointAccess>()!.TokenScope == TokenScopes.CisWrite);
+        // Sign-in, setup and the links: anonymous, and no token's to act on (the review of PR #91, DEC-048 item 15).
+        var anonymous = endpoints.First(e => e.Metadata.GetMetadata<EndpointAccess>()!.Policy == AccessPolicy.Anonymous
+            && e.RoutePattern.RawText == "/api/v1/auth/sign-in");
+        var unscoped = endpoints.First(e => e.Metadata.GetMetadata<EndpointAccess>() is { Policy: AccessPolicy.Admin, TokenScope: null });
 
-        foreach (var (user, refused) in new[] { (token, false), (session, true), (new ClaimsPrincipal(new ClaimsIdentity()), true) })
+        foreach (var (user, endpoint, refused) in new (ClaimsPrincipal, Endpoint?, bool)[]
+        {
+            (token, scoped, false), (token, anonymous, true), (token, unscoped, true), (token, null, true),
+            (session, scoped, true), (session, anonymous, true), (new ClaimsPrincipal(new ClaimsIdentity()), scoped, true),
+        })
         {
             foreach (var method in new[] { HttpMethods.Post, HttpMethods.Put, HttpMethods.Delete })
             {
                 var http = new DefaultHttpContext { RequestServices = scope.ServiceProvider, User = user };
                 http.Request.Scheme = "https"; // the anti-forgery cookie is Secure
                 http.Request.Method = method;
+                http.SetEndpoint(endpoint);
                 var result = await ApiAntiforgery.FilterAsync(new DefaultEndpointFilterInvocationContext(http), _ => ValueTask.FromResult<object?>(reached));
 
                 if (refused)
                 {
-                    Assert.Equal(StatusCodes.Status400BadRequest, Assert.IsType<ProblemHttpResult>(result).StatusCode);
+                    Assert.True(result is ProblemHttpResult { StatusCode: StatusCodes.Status400BadRequest }, $"{endpoint?.DisplayName ?? "no endpoint"}, {user.Identity?.AuthenticationType}: not refused");
                     Assert.Same(user, http.User); // the endpoint's principal is put back
                 }
                 else

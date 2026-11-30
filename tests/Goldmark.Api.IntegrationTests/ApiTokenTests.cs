@@ -391,6 +391,9 @@ public sealed class ApiTokenTests(SqlServerFixture sql)
         Assert.Equal(HttpStatusCode.Forbidden, (await admin.GetAsync("/api/v1/users")).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await admin.SendAsync(HttpMethod.Post, "/api/v1/tokens", new { name = "x", scopes = CisRead, expiresInDays = 30 },
             antiforgery: false)).Status);
+        // Sign-in is no token's to use: there the token spares nothing, and the request needs the anti-forgery token as any other.
+        Assert.True(ApiClient.IsAntiforgeryRefusal(await admin.SendAsync(HttpMethod.Post, "/api/v1/auth/sign-in",
+            new { userName = adminPerson.UserName, password = adminPerson.Password }, antiforgery: false)));
 
         // A token that fails is 401 whatever session comes with it; without one, the session is as before.
         admin.Http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "sxt_" + new string('0', 43));
@@ -410,6 +413,47 @@ public sealed class ApiTokenTests(SqlServerFixture sql)
             $"{vm}|Token|{syncId:D}|{{\"type\":\"VirtualMachine\",\"name\":\"app-erp-db02\",\"fields\":[\"Name\"]}}",
             $"{vm}|User|{adminPerson.Id:D}|{{\"type\":\"VirtualMachine\",\"name\":\"app-erp-db03\",\"fields\":[\"Name\"]}}",
         ], await scenario.AuditAsync("ci.changed"));
+    }
+
+    [Fact]
+    public async Task Another_systems_bearer_token_as_a_sign_on_proxy_adds_leaves_every_request_to_its_session()
+    {
+        await using var scenario = await AuthScenario.StartAsync(sql);
+        var (admin, adminPerson) = await scenario.SetUpAsync();
+        var vm = (await CreateAsync(admin, new { type = "VirtualMachine", name = "app-erp-db01" })).Value("id");
+        var proxys = new AuthenticationHeaderValue("Bearer", "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJwYXQuYWRtaW4ifQ.c2lnbmF0dXJl");
+
+        // The proxy puts its token on every request: both sign-in steps work, and the session reads as ever (DEC-048 item 15).
+        var proxied = scenario.App.Client();
+        proxied.Http.DefaultRequestHeaders.Authorization = proxys;
+        Assert.Equal("two-factor", AuthScenario.Ok(await proxied.PostAsync("/api/v1/auth/sign-in",
+            new { userName = adminPerson.UserName, password = adminPerson.Password })).Value("next"));
+        AuthScenario.Ok(await proxied.PostAsync("/api/v1/auth/sign-in/two-factor", new { code = await adminPerson.Authenticator.NextCodeAsync() }));
+        Assert.Equal(adminPerson.Id.ToString("D"), AuthScenario.Ok(await proxied.GetAsync("/api/v1/users")).Body.GetProperty("users")[0].Value("id"));
+
+        // It is a session's request, so a change needs the anti-forgery token, and is the person's.
+        var current = AuthScenario.Ok(await proxied.GetAsync($"/api/v1/cis/{vm}"));
+        Assert.True(ApiClient.IsAntiforgeryRefusal(await proxied.SendAsync(HttpMethod.Put, $"/api/v1/cis/{vm}", new { name = "app-erp-db02", attributes = new { } },
+            antiforgery: false, ifMatch: current.ETag)));
+        AuthScenario.Ok(await proxied.PutAsync($"/api/v1/cis/{vm}", new { name = "app-erp-db02", attributes = new { } }, current.ETag));
+        Assert.Equal([$"{vm}|User|{adminPerson.Id:D}|{{\"type\":\"VirtualMachine\",\"name\":\"app-erp-db02\",\"fields\":[\"Name\"]}}"],
+            await scenario.AuditAsync("ci.changed"));
+
+        // With no session it is a request without credentials: 401, and no bearer challenge, since no API token was presented.
+        var stranger = scenario.App.Client();
+        stranger.Http.DefaultRequestHeaders.Authorization = proxys;
+        var refused = await stranger.GetAsync("/api/v1/cis");
+        AssertUnauthorized(refused);
+        Assert.False(refused.Headers.ContainsKey("WWW-Authenticate"));
+
+        // What starts as an API token is a token's request still, mistyped or unknown: 401 whatever session comes with it.
+        foreach (var mistyped in new[] { "sxt_short", "SXT_" + new string('0', 43), "sxt_" + new string('0', 43) })
+        {
+            proxied.Http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", mistyped);
+            var answer = await proxied.GetAsync($"/api/v1/cis/{vm}");
+            AssertUnauthorized(answer);
+            Assert.Equal("Bearer error=\"invalid_token\"", answer.Headers["WWW-Authenticate"]);
+        }
     }
 
     [Fact]
@@ -449,6 +493,13 @@ public sealed class ApiTokenTests(SqlServerFixture sql)
         Assert.Equal(HttpStatusCode.NoContent, (await sam.PostAsync($"/api/v1/tokens/{byHandId}/revoke")).Status);
         await sql.AsAdminAsync(db, $"UPDATE cmdb.ApiToken SET ExpiresAt = DATEADD(second, -1, SYSUTCDATETIME()) WHERE Id = '{expiredId}';");
         var disable = $"/api/v1/users/{samPerson.Id:D}/disable";
+
+        // A lock ends Sam's sessions and stops the sign-in, not the tokens Sam created (DEC-048 item 16): unlocked, all is as it was.
+        AuthScenario.Ok(await admin.PostAsync($"/api/v1/users/{samPerson.Id:D}/lock"));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await sam.GetAsync("/api/v1/tokens")).Status);
+        AuthScenario.Ok(await TokenClient(scenario, syncSecret).GetAsync("/api/v1/cis"));
+        AuthScenario.Ok(await admin.PostAsync($"/api/v1/users/{samPerson.Id:D}/unlock"));
+        Assert.Single(await scenario.AuditAsync("token.revoked"));
 
         // One transaction: when the tokens can't be revoked, the account isn't disabled either.
         await sql.AsAdminAsync(db, "DENY UPDATE ON OBJECT::cmdb.ApiToken TO goldmark_runtime;");

@@ -27,8 +27,9 @@ internal static class AuthSchemes
     public const string Token = "Goldmark.Token";
 
     /// <summary>
-    /// The default scheme and the one the signed-in policies authenticate with: a request that presents a bearer token
-    /// is authenticated by the token alone, its cookies ignored; any other by the session cookie (DEC-048).
+    /// The default scheme and the one the signed-in policies authenticate with: a request that presents an API token
+    /// (<c>Authorization: Bearer sxt_…</c>) is authenticated by the token alone, its cookies ignored; any other by the
+    /// session cookie, whatever else its <c>Authorization</c> header holds (DEC-048 item 15).
     /// </summary>
     public const string SessionOrToken = "Goldmark.SessionOrToken";
 
@@ -131,7 +132,7 @@ internal static class AuthSetup
                 authentication.DefaultSignOutScheme = AuthSchemes.Session;
             })
             .AddPolicyScheme(AuthSchemes.SessionOrToken, "Session or API token", policy => policy.ForwardDefaultSelector = context =>
-                context.Request.PresentsBearerToken() ? AuthSchemes.Token : AuthSchemes.Session)
+                context.Request.PresentsApiToken() ? AuthSchemes.Token : AuthSchemes.Session)
             .AddScheme<AuthenticationSchemeOptions, ApiTokenHandler>(AuthSchemes.Token, "API token", configureOptions: null)
             .AddCookie(AuthSchemes.Session, cookie =>
             {
@@ -329,7 +330,7 @@ internal sealed class DenyUnclassifiedEndpoints : AuthorizationHandler<DenyUncla
 /// The access model's last word on a signed-in policy (DEC-048). A session is judged as it always was: by
 /// <see cref="AllowedRoles"/> (any of them; none listed means any role). An API token never by roles: it passes only
 /// where the endpoint declares a scope (<see cref="EndpointAccess.TokenScope"/>) and the token has it. A request that
-/// presents a bearer token is a token's request, so no session passes on it, whatever cookie came with it.
+/// presents an API token is a token's request, so no session passes on it, whatever cookie came with it.
 /// </summary>
 internal sealed record EndpointAccessRequirement(IReadOnlyList<string> AllowedRoles) : IAuthorizationRequirement;
 
@@ -338,7 +339,7 @@ internal sealed class EndpointAccessHandler : AuthorizationHandler<EndpointAcces
     protected override Task HandleRequirementAsync(AuthorizationHandlerContext context, EndpointAccessRequirement requirement)
     {
         var http = context.Resource as HttpContext;
-        var tokenRequest = http?.Request.PresentsBearerToken() == true;
+        var tokenRequest = http?.Request.PresentsApiToken() == true;
         var allowed = context.User.IsApiToken() || tokenRequest
             ? http?.GetEndpoint()?.Metadata.GetMetadata<EndpointAccess>()?.TokenScope is { } scope && context.User.HasScope(scope)
             : requirement.AllowedRoles.Count == 0 || requirement.AllowedRoles.Any(context.User.IsInRole);
@@ -383,15 +384,17 @@ internal static class SessionValidation
 /// the request token in <see cref="AuthSchemes.AntiforgeryHeader"/>. Tokens are bound to the
 /// signed-in session's principal, or to no one before sign-in, whichever scheme the endpoint itself
 /// authenticates with, so the token the SPA fetched is the one checked. A request an API token
-/// authenticated needs none (DEC-048): NFR-SEC-2 asks for it on cookie-authenticated changes, and a
-/// browser never sends an <c>Authorization</c> header across sites by itself.
+/// authenticated needs none where a token may act, on an endpoint that names a scope (DEC-048): NFR-SEC-2
+/// asks for it on cookie-authenticated changes, and a browser never sends an <c>Authorization</c> header
+/// across sites by itself. Anywhere else (sign-in, setup, the links: anonymous endpoints, which a token
+/// reaches like anyone) the token spares nothing (DEC-048 item 15).
 /// </summary>
 internal static class ApiAntiforgery
 {
     public static async ValueTask<object?> FilterAsync(EndpointFilterInvocationContext invocation, EndpointFilterDelegate next)
     {
         var context = invocation.HttpContext;
-        if (HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method) || context.User.IsApiToken())
+        if (HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method) || ActsAsToken(context))
         {
             return await next(invocation);
         }
@@ -414,6 +417,9 @@ internal static class ApiAntiforgery
 
         return await next(invocation);
     }
+
+    private static bool ActsAsToken(HttpContext context) =>
+        context.User.IsApiToken() && context.GetEndpoint()?.Metadata.GetMetadata<EndpointAccess>()?.TokenScope is not null;
 
     /// <summary>Issues tokens for the same principal <see cref="FilterAsync"/> validates against.</summary>
     public static async Task<AntiforgeryTokenSet> IssueAsync(HttpContext context, IAntiforgery antiforgery)

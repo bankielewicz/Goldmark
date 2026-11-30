@@ -57,6 +57,19 @@ internal static partial class ApiTokenSecret
     public static bool IsWellFormed([NotNullWhen(true)] string? text) => text is not null && Format().IsMatch(text);
 
     /// <summary>
+    /// Whether an <c>Authorization</c> value is the Bearer scheme (in any case, then spaces) with a token that starts
+    /// with <see cref="Prefix"/>, in any case: an API token, or what was meant as one. Another system's bearer token,
+    /// such as a proxy's JWT, is not (DEC-048 item 15).
+    /// </summary>
+    public static bool StartsAsToken(string authorization)
+    {
+        var value = authorization.AsSpan();
+        return value.Length > BearerScheme.Length && value[BearerScheme.Length] == ' '
+            && value.StartsWith(BearerScheme, StringComparison.OrdinalIgnoreCase)
+            && value[BearerScheme.Length..].TrimStart(' ').StartsWith(Prefix, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
     /// The secret of an <c>Authorization</c> header that holds exactly one bearer token in the secret's form (RFC 6750:
     /// the scheme in any case, then spaces); anything else is no token.
     /// </summary>

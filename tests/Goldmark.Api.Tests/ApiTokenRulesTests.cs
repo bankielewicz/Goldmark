@@ -76,19 +76,36 @@ public sealed class ApiTokenRulesTests
 
     [Theory]
     [InlineData("Bearer sxt_anything", true)]
-    [InlineData("bearer whatever", true)]
-    [InlineData("Bearer", true)]
+    [InlineData("bearer sxt_x", true)]
+    [InlineData("Bearer   sxt_x", true)]
+    [InlineData("Bearer SXT_mistyped", true)]
+    [InlineData("Bearer sxt_", true)]
+    [InlineData("Bearer sxt", false)]
+    [InlineData("bearer whatever", false)]
+    [InlineData("Bearer eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJwYXQifQ.c2lnbmF0dXJl", false)]
+    [InlineData("Bearer", false)]
+    [InlineData("Bearer ", false)]
+    [InlineData("Bearersxt_x", false)]
     [InlineData("Basic Z29sZG1hcms6c2VjcmV0", false)]
     [InlineData("Negotiate YIIGhgYGKwYBBQUCoIIGejCCBnag", false)]
     [InlineData("BearerToken sxt_x", false)]
     [InlineData("", false)]
-    public void Only_a_bearer_Authorization_header_makes_a_token_request_any_other_is_left_to_the_session(string header, bool bearer)
+    public void Only_a_bearer_token_that_starts_as_an_API_token_makes_a_token_request_any_other_header_is_left_to_the_session(string header, bool token)
     {
         var request = new Microsoft.AspNetCore.Http.DefaultHttpContext().Request;
         request.Headers.Authorization = header;
 
-        Assert.Equal(bearer, request.PresentsBearerToken());
-        Assert.False(new Microsoft.AspNetCore.Http.DefaultHttpContext().Request.PresentsBearerToken());
+        Assert.Equal(token, request.PresentsApiToken());
+        Assert.False(new Microsoft.AspNetCore.Http.DefaultHttpContext().Request.PresentsApiToken());
+    }
+
+    [Fact]
+    public void An_API_token_beside_another_systems_bearer_token_still_makes_a_token_request()
+    {
+        var request = new Microsoft.AspNetCore.Http.DefaultHttpContext().Request;
+        request.Headers.Authorization = new StringValues(["Bearer eyJhbGciOiJSUzI1NiJ9.e30.c2ln", "Bearer sxt_x"]);
+
+        Assert.True(request.PresentsApiToken());
     }
 
     [Fact]

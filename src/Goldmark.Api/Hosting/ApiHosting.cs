@@ -10,7 +10,7 @@ namespace Goldmark.Api.Hosting;
 /// <summary>
 /// The JSON API under <c>/api/v1</c> (US-50: every UI function is available here). Every state-changing
 /// request needs the anti-forgery header (<see cref="ApiAntiforgery"/>), except one an API token
-/// authenticated (DEC-048), and no API response may be stored by a browser or proxy.
+/// authenticated on an endpoint that names a scope (DEC-048), and no API response may be stored by a browser or proxy.
 /// </summary>
 internal static class ApiHosting
 {
