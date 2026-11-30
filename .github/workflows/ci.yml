@@ -81,6 +81,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The OpenAPI breaking-change check reads the document at the base revision.
+          fetch-depth: 0
       # Before setup-dotnet, which installs whatever global.json asks for and so would pass a split (PR #64).
       - name: SDK pins agree (global.json and the Dockerfile's SDK image; DEC-004)
         run: tests/toolchain/check-sdk-pins.test.sh && tests/toolchain/check-sdk-pins.sh
@@ -95,6 +97,15 @@ jobs:
         run: tests/sql-gate/check-sql-gate.sh Release
       # In-process tests only; the SQL Server integration tests run in db-integration.
       - run: dotnet test --project tests/Goldmark.Api.Tests -c Release --no-build
+      - name: OpenAPI document has no unaccepted breaking change against the base (US-54, DEC-048)
+        env:
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [[ -n "${BASE_SHA}" && ! "${BASE_SHA}" =~ ^0+$ ]]; then
+            tools/openapi/check-breaking.sh "${BASE_SHA}"
+          else
+            echo "No base revision; nothing to compare."
+          fi
 
   db-integration:
     # Slice 2: migrations, logins and the runtime role against a real SQL Server 2025
