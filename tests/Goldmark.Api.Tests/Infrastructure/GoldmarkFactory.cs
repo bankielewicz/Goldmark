@@ -80,11 +80,14 @@ public class GoldmarkFactory : WebApplicationFactory<Program>
 
     public Dictionary<string, string?> Settings { get; }
 
+    /// <summary>Production unless a test is about another environment (what <c>dotnet run</c> starts in, for one).</summary>
+    public string EnvironmentName { get; init; } = "Production";
+
     public CapturingSink Logs { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseEnvironment("Production");
+        builder.UseEnvironment(EnvironmentName);
         builder.UseSetting(WebHostDefaults.WebRootKey, WebRoot);
         builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(Settings));
         builder.ConfigureServices(services => services.AddSingleton<ILogEventSink>(Logs).AddContractValidation());

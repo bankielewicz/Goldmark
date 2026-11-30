@@ -81,12 +81,29 @@ public sealed class ProblemDetailsTests(GoldmarkFactory factory) : IClassFixture
     public async Task A_request_whose_body_cannot_be_read_is_a_400_Problem_Details_that_says_so(string body)
     {
         using var client = factory.CreateClient();
+
+        await AssertUnreadableAsync(client, body);
+    }
+
+    [Fact]
+    public async Task A_request_whose_body_cannot_be_read_gets_the_same_answer_in_the_Development_environment()
+    {
+        // `dotnet run` starts in Development (launchSettings.json), where ASP.NET Core would throw instead of answering 400.
+        await using var development = new GoldmarkFactory { EnvironmentName = "Development" };
+        using var client = development.CreateClient();
+
+        await AssertUnreadableAsync(client, "{\"userName\":");
+    }
+
+    private static async Task AssertUnreadableAsync(HttpClient client, string body)
+    {
         using var content = new StringContent(body, Encoding.UTF8, "application/json");
 
         using var response = await client.PostAsync(new Uri("/api/v1/auth/sign-in", UriKind.Relative), content, TestContext.Current.CancellationToken);
         var text = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal((400, "application/problem+json"), ((int)response.StatusCode, response.Content.Headers.ContentType?.MediaType));
+        Assert.True(((int)response.StatusCode, response.Content.Headers.ContentType?.MediaType) == (400, "application/problem+json"),
+            $"{(int)response.StatusCode} {response.Content.Headers.ContentType}: {text[..Math.Min(text.Length, 300)]}");
         using var problem = JsonDocument.Parse(text);
         Assert.Equal(("unreadable-request", 400), (problem.RootElement.GetProperty("code").GetString(), problem.RootElement.GetProperty("status").GetInt32()));
         Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
