@@ -588,7 +588,7 @@ internal static class SecuritySchemes
             In = ParameterLocation.Header,
             Name = AuthSchemes.AntiforgeryHeader,
             Description = "The token from GET /api/v1/auth/antiforgery, with the cookie that response sets: every change made with a session " +
-                "or before signing in needs it. A request an API token authenticates doesn't.",
+                "or before signing in needs it. A request an API token authenticates doesn't, on the operations a token may call.",
         },
         [ApiToken] = new OpenApiSecurityScheme
         {
