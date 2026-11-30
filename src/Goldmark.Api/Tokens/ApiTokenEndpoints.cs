@@ -160,12 +160,23 @@ internal static class ApiTokenEndpoints
         }
     }
 
-    /// <summary>Revokes an active token at once (its next request is 401); audited <c>token.revoked</c>. 409 <c>not-active</c> for one revoked or expired.</summary>
+    /// <summary>
+    /// Revokes an active token at once (its next request is 401); audited <c>token.revoked</c>. 409 <c>not-active</c> for one revoked or expired.
+    /// The creator's account row is locked before the token's: disabling the creator, or taking Admin from them, holds that row and then
+    /// revokes their tokens, so the two requests queue on it in one order. Revoked by that change meanwhile, the token is answered as one
+    /// revoked already.
+    /// </summary>
     private static async Task<IResult> RevokeAsync(Guid id, HttpContext context, ApiTokenStore store, DbSession db, AuditTrail audit)
     {
         var admin = context.User.UserId()!.Value;
         return await db.InTransactionAsync(async () =>
         {
+            if (await store.CreatorAsync(id) is not { } creator)
+            {
+                return NotFound();
+            }
+
+            await store.LockAccountAsync(creator);
             if (!await store.RevokeAsync(id, admin))
             {
                 return await store.FindAsync(id) is null

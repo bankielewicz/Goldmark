@@ -612,6 +612,92 @@ public sealed class ApiTokenTests(SqlServerFixture sql)
         Assert.Empty(await scenario.AuditAsync("token.created"));
     }
 
+    /// <summary>
+    /// Pat revokes Sam's token by hand while another Admin disables Sam, whose transaction takes its locks as UserEndpoints does: Sam's
+    /// account and roles read, the enabled Admins counted under update locks, the account row updated, then Sam's tokens revoked. When
+    /// the disable has updated the account first, the revocation waits for it and then finds the token revoked already (409
+    /// <c>not-active</c>), instead of holding the token's row while it reads the account and deadlocking with the disable (DEC-048 item 8).
+    /// When the revocation has the token's row first (held at its audit entry by a table lock), the disable's count waits for it, and the
+    /// revocation succeeds. The disable's session has the higher deadlock priority, so a deadlock would show as the revocation's 500.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Revoking_a_token_by_hand_while_its_creator_is_disabled_queues_with_the_disable_and_does_not_deadlock(bool disableFirst)
+    {
+        await using var scenario = await AuthScenario.StartAsync(sql);
+        var (admin, adminPerson) = await scenario.SetUpAsync();
+        var (sam, samPerson) = await SecondAdminAsync(scenario, admin);
+        var db = scenario.Installation.Database;
+        var cancel = TestContext.Current.CancellationToken;
+        var (tokenId, _) = await CreateTokenAsync(sam, "owner sync", CisRead);
+        var revokePath = $"/api/v1/tokens/{tokenId}/revoke";
+        var countEnabledAdmins = """
+            SELECT COUNT(*) FROM cmdb.UserRole AS r WITH (UPDLOCK, HOLDLOCK) JOIN cmdb.UserAccount AS u WITH (UPDLOCK, HOLDLOCK) ON u.Id = r.UserId
+            WHERE r.Role = 'Admin' AND u.IsDisabled = 0 AND u.PasswordHash IS NOT NULL;
+            """;
+        var disableAccount = $"UPDATE cmdb.UserAccount SET IsDisabled = 1, ConcurrencyStamp = CONVERT(nvarchar(36), NEWID()) WHERE Id = '{samPerson.Id}'; SELECT @@ROWCOUNT;";
+        var revokeCreated = $"""
+            UPDATE cmdb.ApiToken SET RevokedAt = SYSUTCDATETIME(), RevokedBy = '{adminPerson.Id}'
+            WHERE CreatedBy = '{samPerson.Id}' AND RevokedAt IS NULL AND ExpiresAt > SYSUTCDATETIME();
+            SELECT @@ROWCOUNT;
+            """;
+
+        await using var change = await sql.OpenAsync(SqlServerFixture.AdminUser, sql.AdminPassword, db);
+        await using var changing = (SqlTransaction)await change.BeginTransactionAsync(IsolationLevel.Serializable, cancel);
+        var changeSession = await ExecuteAsync<short>(change, changing, "SELECT @@SPID;");
+        await ExecuteAsync<int?>(change, changing, "SET DEADLOCK_PRIORITY HIGH;");
+        Assert.NotNull(await ExecuteAsync<Guid?>(change, changing, $"SELECT Id FROM cmdb.UserAccount WHERE Id = '{samPerson.Id}';"));
+        Assert.Equal(1, await ExecuteAsync<int>(change, changing, $"SELECT COUNT(*) FROM cmdb.UserRole WHERE UserId = '{samPerson.Id}' AND Role = 'Admin';"));
+        Response revoked;
+        if (disableFirst)
+        {
+            Assert.Equal(2, await ExecuteAsync<int>(change, changing, countEnabledAdmins));
+            Assert.Equal(1, await ExecuteAsync<int>(change, changing, disableAccount));
+
+            // The revocation reaches Sam's account while the disable holds it, and waits there.
+            var revoking = admin.PostAsync(revokePath);
+            await WaitUntilBlockedAsync(db, changeSession, "The revocation never waited for the disable.");
+            Assert.Equal(1, await ExecuteAsync<int>(change, changing, revokeCreated));
+            await changing.CommitAsync(cancel);
+            revoked = await revoking;
+
+            Assert.True(revoked.Status == HttpStatusCode.Conflict && revoked.Code == "not-active", revoked.ToString());
+            Assert.Empty(await scenario.AuditAsync("token.revoked"));
+        }
+        else
+        {
+            // Another session holds the audit log, so the revocation waits at its audit entry with the token's row updated.
+            await using var gate = await sql.OpenAsync(SqlServerFixture.AdminUser, sql.AdminPassword, db);
+            await using var gated = (SqlTransaction)await gate.BeginTransactionAsync(cancel);
+            var gateSession = await ExecuteAsync<short>(gate, gated, "SELECT @@SPID;");
+            await ExecuteAsync<int>(gate, gated, "SELECT COUNT(*) FROM cmdb.AuditLog WITH (TABLOCKX, HOLDLOCK);");
+            var revoking = admin.PostAsync(revokePath);
+            await WaitUntilBlockedAsync(db, gateSession, "The revocation never waited for the audit log.");
+
+            // The disable's count meets what the revocation holds, and waits for it.
+            var counting = ExecuteAsync<int>(change, changing, countEnabledAdmins);
+            for (var wait = 0; await sql.AdminScalarAsync<int>(db, $"SELECT COUNT(*) FROM sys.dm_exec_requests WHERE session_id = {changeSession} AND blocking_session_id <> 0;") == 0; wait++)
+            {
+                Assert.True(wait < 300, "The disable never waited for the revocation.");
+                await Task.Delay(100, cancel);
+            }
+
+            await gated.CommitAsync(cancel);
+            revoked = await revoking;
+            Assert.Equal(2, await counting);
+            Assert.Equal(1, await ExecuteAsync<int>(change, changing, disableAccount));
+            Assert.Equal(0, await ExecuteAsync<int>(change, changing, revokeCreated));
+            await changing.CommitAsync(cancel);
+
+            Assert.True(revoked.Status == HttpStatusCode.NoContent, revoked.ToString());
+            Assert.Single(await scenario.AuditAsync("token.revoked"));
+        }
+
+        var list = AuthScenario.Ok(await admin.GetAsync("/api/v1/tokens"));
+        AssertRevokedBy(Token(list, tokenId), adminPerson.Id);
+    }
+
     [Fact]
     public async Task A_tokens_usage_and_the_audit_logs_actor_filter_seek_the_actor_index()
     {

@@ -110,6 +110,14 @@ internal sealed class ApiTokenStore(DbSession db)
             CONVERT(datetime2(7), @expiresAt, 126));
         """;
 
+    // Never changes, so a read without locks held is enough to know whose account to lock first.
+    private const string CreatorSql = "SELECT CreatedBy FROM cmdb.ApiToken WHERE Id = @id;";
+
+    // The update lock that CountEnabledAdministratorsAsync and UserDirectory.IsEnabledAdministratorAsync queue on, held to the end of the transaction.
+    private const string LockAccountSql = """
+        SELECT CAST(COUNT(*) AS bit) FROM cmdb.UserAccount WITH (UPDLOCK, HOLDLOCK) WHERE Id = @id;
+        """;
+
     // Only an active token is revoked: a revoked or expired one stays as it is.
     private const string RevokeSql = """
         UPDATE cmdb.ApiToken SET RevokedAt = SYSUTCDATETIME(), RevokedBy = @revokedBy
@@ -162,6 +170,15 @@ internal sealed class ApiTokenStore(DbSession db)
             createdBy,
             expiresAt = CiStore.Stamp(expiresAt),
         });
+
+    /// <summary>The account that created the token, or null when there is no such token; it takes no lock the caller's transaction keeps.</summary>
+    public Task<Guid?> CreatorAsync(Guid id) => db.QuerySingleOrDefaultAsync<Guid?>(CreatorSql, new { id });
+
+    /// <summary>
+    /// Takes the update lock on an account's row until the caller's transaction ends. A change to the account, which revokes every
+    /// token it created, holds that row first, so a revocation by hand takes it before the token's row and queues with the change.
+    /// </summary>
+    public Task LockAccountAsync(Guid id) => db.ExecuteScalarAsync<bool>(LockAccountSql, new { id });
 
     /// <summary>Revokes the token if it is active; false when there is no such token, or it is revoked or expired already.</summary>
     public async Task<bool> RevokeAsync(Guid id, Guid revokedBy) => await db.ExecuteAsync(RevokeSql, new { id, revokedBy }) == 1;
