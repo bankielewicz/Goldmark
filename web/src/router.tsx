@@ -69,10 +69,13 @@ function same(a: Place, b: Place) {
 
 /** The place of the entry the app shows. */
 let current = placeOf(window.history.state) ?? stamp();
-/** Where the router's own `history.go()` arrives: back on a held page, or on after Leave. */
-let goingTo: Place | null = null;
-/** Leave pressed before the return to the held page landed: it goes once the return lands. */
-let leaveWhenBack: (() => void) | null = null;
+/**
+ * Where the router's own `history.go()` arrives: back on a held page, or on after Leave. For Leave, also the address
+ * it chose: if the browser lands anywhere else, the router goes there as it did before #94, so Leave always leaves.
+ */
+let goingTo: { place: Place; leaveTo: string | null } | null = null;
+/** Leave pressed before the return to the held page landed: it goes once the return lands, or to `to` if it doesn't. */
+let leaveWhenBack: { to: string; go: () => void } | null = null;
 
 /** Writes an entry for `to`, after the browser's current one or in its place, numbered from that one. */
 function write(to: string, replace: boolean) {
@@ -111,36 +114,48 @@ window.addEventListener('popstate', (event) => {
   const to = browserAddress();
   const arrived = placeOf(event.state) ?? stamp();
   if (goingTo) {
-    const expected = goingTo;
+    const { place: expected, leaveTo } = goingTo;
+    const waiting = leaveWhenBack;
     goingTo = null;
+    leaveWhenBack = null;
     if (same(arrived, expected)) {
       // The router's own move: back on the held page, which shows already, or on after Leave.
       if (!same(arrived, current)) settle(to, arrived);
-      const leave = leaveWhenBack;
-      leaveWhenBack = null;
-      leave?.();
+      waiting?.go();
       return;
     }
-    leaveWhenBack = null;
+    // The browser landed elsewhere. A Leave on its way, or waiting for the return, goes to its address as a new entry.
+    const left = leaveTo ?? waiting?.to;
+    if (left !== undefined) {
+      move(left, false);
+      return;
+    }
   }
   // The browser has moved already. A guard that holds the move gets the page's own entry back while it asks: the
   // router goes back the same number of steps, and Leave goes them again, so the history keeps every entry. When the
   // number isn't known (two series), it writes the page's address as a new entry instead, and never goes 0 steps,
   // which would reload the page.
   const steps = arrived.series === current.series ? arrived.at - current.at : 0;
+  const held = current;
+  // Leave goes the person's steps again only from the held page's own entry. If they moved on in the history since
+  // (to an entry of the same page, which isn't held), the steps no longer lead there: it goes to `to` as a new entry.
+  const go = () => {
+    if (same(current, held)) {
+      goingTo = { place: arrived, leaveTo: to };
+      window.history.go(steps);
+    } else {
+      move(to, false);
+    }
+  };
   const leave = steps
     ? () => {
-        const go = () => {
-          goingTo = arrived;
-          window.history.go(steps);
-        };
-        if (goingTo) leaveWhenBack = go;
+        if (goingTo) leaveWhenBack = { to, go };
         else go();
       }
     : () => move(to, false);
   if (leaveGuard?.(to, leave)) {
     if (steps) {
-      goingTo = current;
+      goingTo = { place: current, leaveTo: null };
       window.history.go(-steps);
     } else {
       write(shown, false);

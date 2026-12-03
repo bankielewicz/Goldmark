@@ -960,6 +960,29 @@ test.describe('slice 8 screens', () => {
     await page.getByRole('checkbox', { name: 'I have stored this token' }).check();
     await page.getByRole('button', { name: 'Done' }).click();
 
+    // Back is held; the person then goes on to an earlier API tokens entry, which isn't held (it's the same page), and
+    // the dialog stays open: Leave still goes to Search, where the held move was going (round 2's stop-time review).
+    await page.goto('/api-tokens');
+    await nav.getByRole('link', { name: 'Search', exact: true }).click();
+    await expect(page).toHaveURL(/\/search/);
+    await nav.getByRole('link', { name: 'API tokens' }).click();
+    await expect(page).toHaveURL(/\/api-tokens$/);
+    await createToken(page, 'e2e history earlier entry');
+    await page.goBack();
+    await expect(leave).toBeVisible();
+    await expect(page).toHaveURL(/\/api-tokens$/);
+    await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          window.addEventListener('popstate', () => resolve(null), { once: true });
+          window.history.go(-2);
+        }),
+    );
+    await expect(page).toHaveURL(/\/api-tokens$/);
+    await expect(leave).toBeVisible();
+    await leave.getByRole('button', { name: 'Leave' }).click();
+    await expect.soft(page, 'Leave after moving on to an earlier API tokens entry').toHaveURL(/\/search/);
+
     // Forward, then Stay: the secret stays, and Search is still ahead, so Forward asks again.
     await page.goto('/api-tokens');
     await nav.getByRole('link', { name: 'Search', exact: true }).click();
