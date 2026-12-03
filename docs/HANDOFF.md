@@ -196,8 +196,15 @@ is next and waits for the owner's "APPROVED" (rule 1).
   runs after authentication. Deferred: #93 and #94. CodeQL's one alert, in the boards' export
   (`slice-8-boards.html`, its own loader), was dismissed on the owner's word; later slices should commit unpacked
   board files, as slices 3 to 7 did, since a bundled export brings its loader script with it.
-- **Tests:** the in-process suite is 1,094 tests (12 skipped); the integration suite is about 320 and takes about
-  19 minutes with every response checked. The browser tests gained `web/e2e/tokens.spec.ts`.
+- **Review round 2 of 2** (planned with `/html-plan`, the owner's answers in DEC-048 item 20): #93 and #94, which
+  round 1 deferred. `DbSession` replaces a connection that broke before the next statement outside a transaction,
+  so a token request whose use couldn't be recorded no longer answers 500; the router keeps the browser's history
+  when the leave dialog holds Back or Forward (each entry it writes holds its place, a held move goes back with
+  `history.go()`, Leave goes the same steps again, never `history.go(0)`), and `useLocation` reads the address the
+  app shows. The third browser test in `tokens.spec.ts` checks Back and Forward, two steps at once, a reload and the
+  skip link's `#main` entry.
+- **Tests:** the in-process suite is 1,094 tests (12 skipped); the integration suite is 317 and takes about
+  20 minutes with every response checked. The browser tests gained `web/e2e/tokens.spec.ts` (22 browser tests in all).
 
 ### Slice 7 (merged), for reference
 
@@ -664,8 +671,8 @@ And for slice 24:
 | #80 Dependabot doesn't update the `Dockerfile`'s base images (`ARG` defaults), so the SDK and runtime images fall behind | unplaced (`deferred`, owner, 2026-11-18: "A. Issue to look into") |
 | #87 screens that differ from earlier slices' boards, and table widths beside the navigation; items 8 to 21 are the app-wide differences the slice 8 boards draw too (DEC-048 item 10) | unplaced (`deferred`, owner, 2026-11-20 and 2026-11-23) |
 | #92 dark mode: a table row's hover colour drops a link's contrast to about 3.9:1 (Search, Relationships, the audit log) | unplaced (`deferred`, owner, 2026-11-30, DEC-048 item 14) |
-| #93 a token request ends in 500 when its database connection breaks while its use is recorded | unplaced (`deferred`, owner, 2026-11-30, DEC-048 item 19) |
-| #94 Back or Forward held by the leave prompt leaves two extra history entries | unplaced (`deferred`, owner, 2026-11-30, DEC-048 item 19) |
+| #93 a token request ends in 500 when its database connection breaks while its use is recorded | fixed in PR #91, review round 2 (DEC-048 item 20); closes when it merges |
+| #94 Back or Forward held by the leave prompt leaves two extra history entries | fixed in PR #91, review round 2 (DEC-048 item 20); closes when it merges |
 | Dependabot PR #83: the .NET SDK to 11.0.100, a major version (`global.json` and the `Dockerfile`'s SDK image change together, DEC-004) | owner |
 | Licensing (LICENSE, NOTICE, CONTRIBUTING/DCO, CODE_OF_CONDUCT) | owner decision (DEC-001) |
 

@@ -2722,7 +2722,7 @@ smoke test, with a rotation check added, passes (Playwright 10/10).
   (#48, DEC-044 item 11)", done when "US-06/54; US-50 infrastructure …; CI fails on an unreviewed breaking OpenAPI
   diff; #48 closed" (screen 18). Issue #35 (strict ISO 8601 times in the audit API) belongs here too (DEC-041 item 7,
   DEC-044 item 5). Items 1 to 8 (2026-11-22), 9 to 11 (2026-11-23), 12 to 14 and, after the code review of PR #91,
-  15 to 19 (2026-11-30) are the owner's, each by
+  15 to 19 (2026-11-30), and 20 (2026-12-03) are the owner's, each by
   AskQuestion with the options as asked; the rest were settled without asking, each with its reason, and are the owner's to change in
   review.
 - **1. The OpenAPI document is built from the endpoints** (owner: "A. Microsoft's OpenAPI package
@@ -2859,6 +2859,32 @@ smoke test, with a rotation check added, passes (Playwright 10/10).
   Owner: "Dismiss this one alert (Recommended)"; dismissed as won't fix, the scan left as wide as it was. Rejected:
   B, unpack the boards as slices 3 to 7 have them; C, exclude `docs/design/` from the scan; D, leave it to the
   owner.
+- **20. Review round 2 of 2: the two findings round 1 deferred** (#93, #94), planned with `/html-plan` (the
+  private plan page "Slice 8 Round 2"). The owner's response, 2026-12-03: "1. [1] Which code must replace a closed
+  connection?  _(kept as proposed)_ → **DbSession, for each request** `session`" and "2. [2] How must the router
+  answer a held Back or Forward?  _(kept as proposed)_ → **With history.go() and a place in each entry** `go`". No
+  review had come in on round 1's push; a side agent's note in the same message said both could stay deferred and
+  the PR merge as it was, and the answer stands. Fixed, each with a test seen to fail first:
+  - *#93.* A token request answered 500 when its connection broke while its use was recorded (a killed session,
+    SQL error 596): the request's `DbSession` kept the closed connection, and the endpoint's next transaction failed
+    with "The connection is closed". `DbSession` now replaces a closed connection before the next statement outside
+    a transaction and sets who is acting on it again; inside a transaction the statement still fails, as the
+    transaction went with the connection. Rejected: B, only the token handler drops its connection after a failed
+    use record; C, #93 stays deferred.
+  - *#94.* Back or Forward at the leave dialog (while a new token's secret shows) added an entry for the held move
+    and another for Leave, and Forward lost the entry ahead. Each entry the router writes now holds its place in
+    `history.state` (a series and a number); a held move goes back with `history.go()`, and Leave goes the same
+    steps again, so the history keeps every entry. When the steps aren't known (an entry the router didn't write,
+    such as the skip link's `#main`, starts a new series), the router writes the page's address as a new entry, as
+    before, and never calls `history.go(0)`, which would reload the page and lose the secret. `useLocation` reads
+    the address the app shows, so a held move never renders the page it is leaving for. The plan's sketch was made
+    safer in this way after the owner answered, and the owner was told. The browser test checks Back then Leave,
+    Forward then Stay, two steps at once, a reload and the skip link's entry, each failing on the old router first,
+    and that an unknown step count never reloads the page (a guard, which the old router couldn't fail; a Leave
+    pressed before the return lands was checked only in a harness, since a browser test can't time it). Added after
+    a side agent's note that the plan's two checks left those cases untested. Rejected: B, #94 stays deferred.
+
+  Both review rounds are now used; a later finding goes to the owner as fix-now or defer (HANDOFF rule 2).
 - **Settled without asking, open to veto:**
   - *A token request needs no anti-forgery token.* NFR-SEC-2 asks for it on cookie-authenticated changes; a
     browser never sends an `Authorization` header across sites by itself, so a request that presents a bearer
