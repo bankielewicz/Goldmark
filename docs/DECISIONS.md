@@ -2883,6 +2883,13 @@ smoke test, with a rotation check added, passes (Playwright 10/10).
     and that an unknown step count never reloads the page (a guard, which the old router couldn't fail; a Leave
     pressed before the return lands was checked only in a harness, since a browser test can't time it). Added after
     a side agent's note that the plan's two checks left those cases untested. Rejected: B, #94 stays deferred.
+  - *Round 2's stop-time review* (Codex, 2026-12-03; the first batch about round 2's own changes, so fixed in it,
+    HANDOFF rule 2): with the history API tokens, Search, API tokens, a held Back, then a move in the history to the
+    first API tokens entry (not held: it's the same page), the dialog stayed open and Leave went the held move's
+    steps again from the wrong entry: the secret went, and the person didn't reach Search. Leave now goes the steps
+    again only from the held page's own entry; otherwise, or when its move lands anywhere else, it goes to the
+    address it chose as a new entry, as before #94, so Leave always leaves. The browser test's new case failed on
+    `90cfa51` first.
 
   Both review rounds are now used; a later finding goes to the owner as fix-now or defer (HANDOFF rule 2).
 - **Settled without asking, open to veto:**

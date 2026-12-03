@@ -201,8 +201,10 @@ is next and waits for the owner's "APPROVED" (rule 1).
   so a token request whose use couldn't be recorded no longer answers 500; the router keeps the browser's history
   when the leave dialog holds Back or Forward (each entry it writes holds its place, a held move goes back with
   `history.go()`, Leave goes the same steps again, never `history.go(0)`), and `useLocation` reads the address the
-  app shows. The third browser test in `tokens.spec.ts` checks Back and Forward, two steps at once, a reload and the
-  skip link's `#main` entry.
+  app shows. Codex's stop-time review then found that Leave could go the held steps again from another entry of
+  the same page; now Leave goes them only from the held page's entry and otherwise goes to its address as a new
+  entry. The third browser test in `tokens.spec.ts` checks Back and Forward, two steps at once, a reload, the skip
+  link's `#main` entry and that case.
 - **Tests:** the in-process suite is 1,094 tests (12 skipped); the integration suite is 317 and takes about
   20 minutes with every response checked. The browser tests gained `web/e2e/tokens.spec.ts` (22 browser tests in all).
 
