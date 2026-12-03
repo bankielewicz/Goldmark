@@ -873,7 +873,7 @@ test.describe('slice 8 screens', () => {
 
   // Back and Forward while a new token's secret shows (issue #94): the leave dialog asks, and the browser's history
   // stays as it was. The router once added an entry for each held move and another for Leave, and lost the entries
-  // ahead of the page.
+  // ahead of the page. Each case discards its secret before the next page load, and the one that can't comes last.
   test('Back and Forward at the leave dialog keep the browser history as it was', async ({ page }) => {
     await recordViolations(page);
     const problems: string[] = [];
@@ -881,6 +881,7 @@ test.describe('slice 8 screens', () => {
     await signIn(page);
     const nav = page.locator(INLINE_NAV);
     const leave = page.getByRole('alertdialog', { name: 'Leave this page?' });
+    const skip = page.getByRole('link', { name: 'Skip to content' });
 
     // Back, then Leave: the browser is on the page before, with API tokens still ahead of it.
     await nav.getByRole('link', { name: 'Search', exact: true }).click();
@@ -895,6 +896,69 @@ test.describe('slice 8 screens', () => {
     await expect(page).toHaveURL(/\/search/);
     await page.goForward();
     await expect.soft(page, 'Forward after Back and Leave').toHaveURL(/\/api-tokens$/);
+
+    // Two steps back at once (the Back button's list), then Leave: the browser is two pages back, and both are ahead.
+    await page.goto('/search');
+    await nav.getByRole('link', { name: 'Audit log' }).click();
+    await expect(page).toHaveURL(/\/audit/);
+    await nav.getByRole('link', { name: 'API tokens' }).click();
+    await createToken(page, 'e2e history two steps');
+    await page.evaluate(() => window.history.go(-2));
+    await expect(leave).toBeVisible();
+    await expect(page).toHaveURL(/\/api-tokens$/);
+    await leave.getByRole('button', { name: 'Leave' }).click();
+    await expect(page).toHaveURL(/\/search/);
+    await page.evaluate(() => window.history.go(2));
+    await expect.soft(page, 'Two steps forward after two back and Leave').toHaveURL(/\/api-tokens$/);
+
+    // A reload keeps each entry's place: Back after it is held, and Leave keeps the page ahead.
+    await page.goto('/search');
+    await nav.getByRole('link', { name: 'API tokens' }).click();
+    await expect(page).toHaveURL(/\/api-tokens$/);
+    await page.reload();
+    await createToken(page, 'e2e history reload');
+    await page.goBack();
+    await expect(leave).toBeVisible();
+    await leave.getByRole('button', { name: 'Leave' }).click();
+    await expect(page).toHaveURL(/\/search/);
+    await page.goForward();
+    await expect.soft(page, 'Forward after a reload, Back and Leave').toHaveURL(/\/api-tokens$/);
+
+    // The skip link adds an entry the router didn't write. Back from it stays on the page and isn't held; the next Back
+    // is held, and Leave keeps the page ahead.
+    await page.goto('/search');
+    await nav.getByRole('link', { name: 'API tokens' }).click();
+    await createToken(page, 'e2e history skip link');
+    await skip.focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/\/api-tokens#main$/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/api-tokens$/);
+    await expect(page.getByRole('textbox', { name: 'Token' })).toBeVisible();
+    await expect(leave).toHaveCount(0);
+    await page.goBack();
+    await expect(leave).toBeVisible();
+    await leave.getByRole('button', { name: 'Leave' }).click();
+    await expect(page).toHaveURL(/\/search/);
+    await page.goForward();
+    await expect.soft(page, 'Forward after the skip link, Back twice and Leave').toHaveURL(/\/api-tokens$/);
+
+    // Two steps back from the skip link's entry cross into entries the router numbered apart from it, so the number of
+    // steps isn't known: the move is held with a new entry, as before, and never by reloading the page, which would
+    // lose the secret.
+    await page.goto('/search');
+    await nav.getByRole('link', { name: 'API tokens' }).click();
+    await createToken(page, 'e2e history unknown steps');
+    await skip.focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/\/api-tokens#main$/);
+    await page.evaluate(() => window.history.go(-2));
+    await expect(leave).toBeVisible();
+    await leave.getByRole('button', { name: 'Stay on this page' }).click();
+    await expect(page.getByRole('textbox', { name: 'Token' })).toBeVisible();
+    await expect(page).toHaveURL(/\/api-tokens#main$/);
+    await page.getByRole('checkbox', { name: 'I have stored this token' }).check();
+    await page.getByRole('button', { name: 'Done' }).click();
 
     // Forward, then Stay: the secret stays, and Search is still ahead, so Forward asks again.
     await page.goto('/api-tokens');
