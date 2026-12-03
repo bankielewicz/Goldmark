@@ -333,6 +333,48 @@ public sealed class ApiTokenTests(SqlServerFixture sql)
     }
 
     [Fact]
+    public async Task A_token_request_whose_connection_breaks_while_its_use_is_recorded_still_gets_its_answer()
+    {
+        await using var scenario = await AuthScenario.StartAsync(sql);
+        var (admin, _) = await scenario.SetUpAsync();
+        var db = scenario.Installation.Database;
+        var vm = (await CreateAsync(admin, new { type = "VirtualMachine", name = "app-erp-db01" })).Value("id");
+        var (syncId, syncSecret) = await CreateTokenAsync(admin, "owner sync", CisReadWrite);
+        var script = TokenClient(scenario, syncSecret);
+        var current = AuthScenario.Ok(await admin.GetAsync($"/api/v1/cis/{vm}"));
+        var lastUsed = $"SELECT COUNT(*) FROM cmdb.ApiToken WHERE Id = '{syncId}' AND LastUsedAt IS NOT NULL;";
+
+        // Another session holds the token's row, so the request waits where it records the use; then its session is
+        // killed there, which breaks the request's connection (issue #93).
+        await using var other = await sql.OpenAsync(SqlServerFixture.AdminUser, sql.AdminPassword, db);
+        await using var transaction = (SqlTransaction)await other.BeginTransactionAsync(TestContext.Current.CancellationToken);
+        var holder = await ExecuteAsync<short>(other, transaction, "SELECT @@SPID;");
+        await ExecuteAsync<bool>(other, transaction, $"SELECT CAST(COUNT(*) AS bit) FROM cmdb.ApiToken WITH (UPDLOCK, HOLDLOCK) WHERE Id = '{syncId}';");
+        var saving = script.SendAsync(HttpMethod.Put, $"/api/v1/cis/{vm}", new { name = "app-erp-db02", attributes = new { } }, antiforgery: false,
+            ifMatch: current.ETag);
+        short waiting;
+        for (var wait = 0; (waiting = await sql.AdminScalarAsync<short>(db, $"SELECT ISNULL(MAX(session_id), 0) FROM sys.dm_exec_requests WHERE blocking_session_id = {holder};")) == 0; wait++)
+        {
+            Assert.True(wait < 300, "The token's request never waited for the other session's lock.");
+            await Task.Delay(100, TestContext.Current.CancellationToken);
+        }
+
+        await sql.AsAdminAsync(db, $"KILL {waiting};");
+        await transaction.RollbackAsync(TestContext.Current.CancellationToken);
+        var saved = await saving;
+
+        // The use isn't recorded, as for any failure there; the change is made, by the token, on a connection of its own.
+        Assert.True(saved.Status == HttpStatusCode.OK, saved.ToString());
+        AssertToken(saved.Body.GetProperty("changedBy"), syncId, "owner sync");
+        Assert.Contains(scenario.App.Logs.Events, e => GoldmarkApp.IsEvent(e, 5001) || GoldmarkApp.IsEvent(e, 5002));
+        Assert.Equal(0, await sql.AdminScalarAsync<int>(db, lastUsed));
+
+        // The next request records it.
+        AuthScenario.Ok(await script.GetAsync("/api/v1/cis"));
+        Assert.Equal(1, await sql.AdminScalarAsync<int>(db, lastUsed));
+    }
+
+    [Fact]
     public async Task Each_tokens_requests_are_rate_limited_per_minute_with_429_and_Retry_After()
     {
         await using var scenario = await AuthScenario.StartAsync(sql, new Dictionary<string, string?> { ["Goldmark:Api:TokenRequestsPerMinute"] = "3" });
