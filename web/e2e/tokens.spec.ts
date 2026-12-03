@@ -260,6 +260,16 @@ function daysAhead(days: number): string {
   return new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
 }
 
+/** Creates a token on screen 18 through Create token (the page lists tokens already); its secret then shows. */
+async function createToken(page: Page, name: string) {
+  await page.getByRole('toolbar', { name: 'Page actions' }).getByRole('button', { name: 'Create token' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Create token' });
+  await dialog.getByRole('textbox', { name: /^Name/ }).fill(name);
+  await dialog.getByRole('checkbox', { name: 'cis:read' }).check();
+  await dialog.getByRole('button', { name: 'Create token' }).click();
+  await expect(page.getByRole('heading', { level: 2, name: `Token “${name}” created` })).toBeFocused();
+}
+
 test.describe('slice 8 screens', () => {
   test.use({ reducedMotion: 'reduce' });
   test.describe.configure({ timeout: 300_000 });
@@ -857,6 +867,48 @@ test.describe('slice 8 screens', () => {
     await accessibleInBothThemes(page, 'the audit log, a token made with a custom date');
     await shot(page, 'audit-created');
     await shotsAt(page, 'audit-created');
+
+    expect(problems).toEqual([]);
+  });
+
+  // Back and Forward while a new token's secret shows (issue #94): the leave dialog asks, and the browser's history
+  // stays as it was. The router once added an entry for each held move and another for Leave, and lost the entries
+  // ahead of the page.
+  test('Back and Forward at the leave dialog keep the browser history as it was', async ({ page }) => {
+    await recordViolations(page);
+    const problems: string[] = [];
+    page.on('pageerror', (error) => problems.push(`page error: ${error.message}`));
+    await signIn(page);
+    const nav = page.locator(INLINE_NAV);
+    const leave = page.getByRole('alertdialog', { name: 'Leave this page?' });
+
+    // Back, then Leave: the browser is on the page before, with API tokens still ahead of it.
+    await nav.getByRole('link', { name: 'Search', exact: true }).click();
+    await expect(page).toHaveURL(/\/search/);
+    await nav.getByRole('link', { name: 'API tokens' }).click();
+    await expect(page).toHaveURL(/\/api-tokens$/);
+    await createToken(page, 'e2e history back');
+    await page.goBack();
+    await expect(leave).toBeVisible();
+    await expect(page).toHaveURL(/\/api-tokens$/);
+    await leave.getByRole('button', { name: 'Leave' }).click();
+    await expect(page).toHaveURL(/\/search/);
+    await page.goForward();
+    await expect.soft(page, 'Forward after Back and Leave').toHaveURL(/\/api-tokens$/);
+
+    // Forward, then Stay: the secret stays, and Search is still ahead, so Forward asks again.
+    await page.goto('/api-tokens');
+    await nav.getByRole('link', { name: 'Search', exact: true }).click();
+    await expect(page).toHaveURL(/\/search/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/api-tokens$/);
+    await createToken(page, 'e2e history forward');
+    await page.goForward();
+    await expect(leave).toBeVisible();
+    await leave.getByRole('button', { name: 'Stay on this page' }).click();
+    await expect(page.getByRole('textbox', { name: 'Token' })).toBeVisible();
+    await page.goForward();
+    await expect.soft(leave, 'Forward again after Stay').toBeVisible();
 
     expect(problems).toEqual([]);
   });

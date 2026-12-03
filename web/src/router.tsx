@@ -32,14 +32,68 @@ export function setLeaveGuard(guard: LeaveGuard): () => void {
 }
 
 /** The address the app shows, which the browser's Back and Forward have already left when a guard holds them. */
-let shown = window.location.pathname + window.location.search + window.location.hash;
+let shown = browserAddress();
+
+/**
+ * Where an entry is in the browser's history (#94). The entries of one series are numbered one after the other, so a
+ * move between two of them is a known number of steps. A new entry takes the next number from the entry it is written
+ * from, as `history.state` holds it then; an entry without a place (the first the app sees, or a `#fragment` entry the
+ * browser made) starts a new series. Places in two series don't compare.
+ */
+interface Place {
+  series: string;
+  at: number;
+}
+
+function placeOf(state: unknown): Place | null {
+  const place: unknown =
+    typeof state === 'object' && state !== null ? (state as { goldmark?: unknown }).goldmark : null;
+  return typeof place === 'object' &&
+    place !== null &&
+    typeof (place as Place).series === 'string' &&
+    Number.isInteger((place as Place).at)
+    ? (place as Place)
+    : null;
+}
+
+/** Starts a new series at the current entry and returns its place. */
+function stamp(): Place {
+  const place = { series: Math.random().toString(36).slice(2) + Date.now().toString(36), at: 0 };
+  window.history.replaceState({ goldmark: place }, '');
+  return place;
+}
+
+function same(a: Place, b: Place) {
+  return a.series === b.series && a.at === b.at;
+}
+
+/** The place of the entry the app shows. */
+let current = placeOf(window.history.state) ?? stamp();
+/** Where the router's own `history.go()` arrives: back on a held page, or on after Leave. */
+let goingTo: Place | null = null;
+/** Leave pressed before the return to the held page landed: it goes once the return lands. */
+let leaveWhenBack: (() => void) | null = null;
+
+/** Writes an entry for `to`, after the browser's current one or in its place, numbered from that one. */
+function write(to: string, replace: boolean) {
+  const here = placeOf(window.history.state) ?? stamp();
+  const place = replace ? here : { series: here.series, at: here.at + 1 };
+  if (replace) {
+    window.history.replaceState({ goldmark: place }, '', to);
+  } else {
+    window.history.pushState({ goldmark: place }, '', to);
+  }
+  current = place;
+}
 
 function move(to: string, replace: boolean) {
-  if (replace) {
-    window.history.replaceState(null, '', to);
-  } else {
-    window.history.pushState(null, '', to);
-  }
+  write(to, replace);
+  shown = to;
+  notify();
+}
+
+function settle(to: string, place: Place) {
+  current = place;
   shown = to;
   notify();
 }
@@ -53,15 +107,47 @@ export function navigationCount(): number {
   return moves;
 }
 
-window.addEventListener('popstate', () => {
-  const to = snapshot();
-  // The browser has moved already: a guard that holds the move gets the page's own address back while it asks.
-  if (leaveGuard?.(to, () => move(to, false))) {
-    window.history.pushState(null, '', shown);
+window.addEventListener('popstate', (event) => {
+  const to = browserAddress();
+  const arrived = placeOf(event.state) ?? stamp();
+  if (goingTo) {
+    const expected = goingTo;
+    goingTo = null;
+    if (same(arrived, expected)) {
+      // The router's own move: back on the held page, which shows already, or on after Leave.
+      if (!same(arrived, current)) settle(to, arrived);
+      const leave = leaveWhenBack;
+      leaveWhenBack = null;
+      leave?.();
+      return;
+    }
+    leaveWhenBack = null;
+  }
+  // The browser has moved already. A guard that holds the move gets the page's own entry back while it asks: the
+  // router goes back the same number of steps, and Leave goes them again, so the history keeps every entry. When the
+  // number isn't known (two series), it writes the page's address as a new entry instead, and never goes 0 steps,
+  // which would reload the page.
+  const steps = arrived.series === current.series ? arrived.at - current.at : 0;
+  const leave = steps
+    ? () => {
+        const go = () => {
+          goingTo = arrived;
+          window.history.go(steps);
+        };
+        if (goingTo) leaveWhenBack = go;
+        else go();
+      }
+    : () => move(to, false);
+  if (leaveGuard?.(to, leave)) {
+    if (steps) {
+      goingTo = current;
+      window.history.go(-steps);
+    } else {
+      write(shown, false);
+    }
     return;
   }
-  shown = to;
-  notify();
+  settle(to, arrived);
 });
 
 function subscribe(listener: () => void) {
@@ -69,8 +155,13 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
-function snapshot() {
+function browserAddress() {
   return window.location.pathname + window.location.search + window.location.hash;
+}
+
+/** The address the app shows: during a held move the browser is elsewhere for a moment, and the page stays. */
+function shownAddress() {
+  return shown;
 }
 
 export interface Location {
@@ -80,7 +171,7 @@ export interface Location {
 }
 
 export function useLocation(): Location {
-  const href = useSyncExternalStore(subscribe, snapshot);
+  const href = useSyncExternalStore(subscribe, shownAddress);
   const url = new URL(href, window.location.origin);
   return { pathname: url.pathname, search: url.searchParams, hash: url.hash };
 }
