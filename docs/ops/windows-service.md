@@ -95,7 +95,7 @@ What it does, in order:
 4. Writes `settings\goldmark.json`: the database, the service account, `Goldmark:Database:CheckRightsAtStart`,
    migrations as the administrator (`Goldmark:Migration:Login: Administrator`), the folders. On an upgrade it
    changes only these and keeps everything else in the file (`Goldmark:Https:Hsts`, `Goldmark:Logging:RetainedFiles`,
-   the recovery setting). No password is ever written to it, except the recovery code you may add (below). The
+   `Goldmark:Api:TokenRequestsPerMinute`, the recovery setting). No password is ever written to it, except the recovery code you may add (below). The
    file grants only what its folder does: the service refuses to start if the file itself grants anyone else.
 5. Runs `bootstrap-db migrate` as you (or the SQL administrator you typed; that password stays in the command's
    environment only). Under Windows authentication it creates `CREATE LOGIN [CORP\svc-goldmark$] FROM WINDOWS`

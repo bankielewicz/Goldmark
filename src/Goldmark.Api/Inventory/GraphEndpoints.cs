@@ -4,11 +4,13 @@ using Goldmark.Api.Audit;
 using Goldmark.Api.Data;
 using Goldmark.Api.Hosting;
 using Goldmark.Api.Security;
+using Goldmark.Api.Tokens;
 
 namespace Goldmark.Api.Inventory;
 
 /// <summary>
-/// Screen 6, the graph explorer (US-40; DEC-046 items 4, 5 and 7), for everyone signed in. The read walks the
+/// Screen 6, the graph explorer (US-40; DEC-046 items 4, 5 and 7), for everyone signed in and an API token with
+/// <c>relationships:read</c> (DEC-048). The read walks the
 /// relationships around a CI (<see cref="GraphStore"/>). The CSV export holds every relationship the table view lists
 /// and, as every export does (DEC-041 item 3), writes its own audit entry (the focus CI, the filters and the row count)
 /// in the same transaction; a graph the read cut short is refused, never exported in part. The PNG is made in the
@@ -19,15 +21,44 @@ internal static class GraphEndpoints
     public static RouteGroupBuilder MapGraphEndpoints(this RouteGroupBuilder api)
     {
         api.MapGet("/graph", ReadAsync)
-            .RequireAccess(AccessPolicy.SignedIn)
-            .WithDisplayName("Graph: read");
+            .RequireAccess(AccessPolicy.SignedIn, TokenScopes.RelationshipsRead)
+            .WithDisplayName("Graph: read")
+            .WithName("readGraph")
+            .Produces<GraphResult>()
+            .Query(Parameters)
+            .Problems(StatusCodes.Status400BadRequest, StatusCodes.Status404NotFound)
+            .Explain(string.Create(CultureInfo.InvariantCulture,
+                $"`truncated` says the walk stopped before a hop that would pass {GraphStore.MaxRelationships} relationships; every hop it returns is complete."));
 
         api.MapPost("/graph/export", ExportAsync)
-            .RequireAccess(AccessPolicy.SignedIn)
-            .WithDisplayName("Graph: export CSV");
+            .RequireAccess(AccessPolicy.SignedIn, TokenScopes.RelationshipsRead)
+            .WithDisplayName("Graph: export CSV")
+            .WithName("exportGraph")
+            .Produces<string>(StatusCodes.Status200OK, "text/csv")
+            .Query(Parameters)
+            .Problems(StatusCodes.Status404NotFound, StatusCodes.Status422UnprocessableEntity)
+            .Headers(ApiHeaders.Attachment("relationships"), ApiHeaders.Entries("relationships"))
+            .Explain("Every relationship the read lists, as CSV (UTF-8 with a byte order mark), audited. A graph the read would cut short " +
+                "is refused (422 `export-too-large`, with `limit`), never exported in part.");
 
         return api;
     }
+
+    /// <summary>The read's parameters (<see cref="GraphQuery.Parse"/>; screen 6's address, <c>docs/integration/deep-links.md</c>).</summary>
+    private static readonly ApiQueryParameter[] Parameters =
+    [
+        new("ci", "The focus CI's ID.", ApiSchemas.Uuid(), Required: true),
+        new("depth", "How many hops to walk.", ApiSchemas.Integer(1, GraphQuery.MaxDepth, GraphQuery.DefaultDepth)),
+        new("direction", "Which way to walk: both, what the CI depends on, or what depends on it.",
+            ApiSchemas.OneOf(GraphQuery.Directions, GraphQuery.Both)),
+        new("type", "A CI type to show, by name in any case; repeat it for more. All types when none is given.", ApiSchemas.Each(ApiSchemas.Text())),
+        new("relationshipType", "A relationship type to show, by name in any case; repeat it for more. All when none is given.",
+            ApiSchemas.Each(ApiSchemas.Text())),
+        new("retired", "Shows retired CIs too.", ApiSchemas.Boolean(false)),
+        new("group", string.Create(CultureInfo.InvariantCulture, $"Groups more than {GraphQuery.GroupAbove} like neighbours of a CI into one counted node."),
+            ApiSchemas.Boolean(true)),
+        AsOf.Query,
+    ];
 
     /// <summary>The graph, now or with <c>asOf</c> as it was then (US-42, FR-IM-4): the filters name the types of that moment.</summary>
     private static async Task<IResult> ReadAsync(HttpContext context, CiTypeCatalog catalog, CiStore cis, GraphStore graph)

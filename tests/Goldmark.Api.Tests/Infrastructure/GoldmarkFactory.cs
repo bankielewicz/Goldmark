@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography.X509Certificates;
+using Goldmark.Api.TestSupport;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
@@ -15,13 +16,17 @@ internal static class TestSecrets
 {
     public const string DatabasePassword = "Db-Pa55word-NEVER-LOG-7f3a";
     public const string BearerToken = "sxt_test-token-NEVER-LOG-91c2";
+
+    /// <summary>An API token's secret in its real form (DEC-048), so the token scheme looks it up.</summary>
+    public const string ApiToken = "sxt_NEVERLOG7f3aApiToken00000000000000000000000";
     public const string CookieValue = "cookie-NEVER-LOG-44d0";
     public const string QuerySecret = "query-NEVER-LOG-0b7e";
 }
 
 /// <summary>
 /// Hosts Goldmark in-process (TestServer) in the Production environment, with a fake SPA
-/// build and a database endpoint where nothing listens, so readiness must fail.
+/// build and a database endpoint where nothing listens, so readiness must fail. Every response is
+/// checked against the committed OpenAPI document (<see cref="ContractValidation"/>).
 /// </summary>
 public class GoldmarkFactory : WebApplicationFactory<Program>
 {
@@ -75,14 +80,17 @@ public class GoldmarkFactory : WebApplicationFactory<Program>
 
     public Dictionary<string, string?> Settings { get; }
 
+    /// <summary>Production unless a test is about another environment (what <c>dotnet run</c> starts in, for one).</summary>
+    public string EnvironmentName { get; init; } = "Production";
+
     public CapturingSink Logs { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseEnvironment("Production");
+        builder.UseEnvironment(EnvironmentName);
         builder.UseSetting(WebHostDefaults.WebRootKey, WebRoot);
         builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(Settings));
-        builder.ConfigureServices(services => services.AddSingleton<ILogEventSink>(Logs));
+        builder.ConfigureServices(services => services.AddSingleton<ILogEventSink>(Logs).AddContractValidation());
     }
 
     protected override void Dispose(bool disposing)

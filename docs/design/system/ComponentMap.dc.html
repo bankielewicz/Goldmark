@@ -13,7 +13,7 @@ body{margin:0}
 a{color:#7d5200}a:hover{color:#704a00}
 </style>
 </helmet>
-<div style="width: 1440px; height: 2000px; box-sizing: border-box; padding: 48px 56px; background: #fafafa; color: #242424; font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, 'Helvetica Neue', sans-serif; display: flex; flex-direction: column; gap: 28px">
+<div style="width: 1440px; height: 2100px; box-sizing: border-box; padding: 48px 56px; background: #fafafa; color: #242424; font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, 'Helvetica Neue', sans-serif; display: flex; flex-direction: column; gap: 28px">
   <div style="display: flex; flex-direction: column; gap: 8px">
     <div style="font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: #616161">Goldmark design system · Reference</div>
     <h1 style="margin: 0; font-size: 28px; line-height: 36px; font-weight: 600">Element → Fluent v9 component / token</h1>
@@ -55,8 +55,8 @@ a{color:#7d5200}a:hover{color:#704a00}
       <tr><td style="padding: 8px 12px; border-bottom: 1px solid #f0f0f0">Completed actions</td><td style="padding: 8px 12px; border-bottom: 1px solid #f0f0f0; font-family: Consolas, 'Courier New', monospace">Toaster (one per app, position="bottom-end", politeness="polite") · Toast intent="success" · ToastTitle</td></tr>
       <tr><td style="padding: 8px 12px; border-bottom: 1px solid #e0e0e0">403, not found, merged, retired, as-of</td><td style="padding: 8px 12px; border-bottom: 1px solid #e0e0e0; font-family: Consolas, 'Courier New', monospace">Text and Link in the page body (no illustration) · MessageBar for merged / retired / as-of banners</td></tr>
 
-      <tr><td rowspan="2" style="padding: 8px 12px; border-bottom: 1px solid #e0e0e0; font-weight: 600">Secrets, badges</td><td style="padding: 8px 12px; border-bottom: 1px solid #f0f0f0">Shown-once value</td><td style="padding: 8px 12px; border-bottom: 1px solid #f0f0f0; font-family: Consolas, 'Courier New', monospace">MessageBar intent="warning" · Text font="monospace" · Button (Copy; Toast "Copied") · Checkbox gating the close Button</td></tr>
-      <tr><td style="padding: 8px 12px; border-bottom: 1px solid #e0e0e0">Status, lifecycle, provenance, role, MFA, account</td><td style="padding: 8px 12px; border-bottom: 1px solid #e0e0e0; font-family: Consolas, 'Courier New', monospace">Badge appearance="tint" with icon slot (see the badge board for each colour) · PresenceBadge is not used</td></tr>
+      <tr><td rowspan="2" style="padding: 8px 12px; border-bottom: 1px solid #e0e0e0; font-weight: 600">Secrets, badges</td><td style="padding: 8px 12px; border-bottom: 1px solid #f0f0f0">Shown-once value</td><td style="padding: 8px 12px; border-bottom: 1px solid #f0f0f0; font-family: Consolas, 'Courier New', monospace">MessageBar intent="warning" · codes: Text font="monospace" · one value (an API token): Field label="Token" + Textarea readOnly (monospace, wraps on a phone) · Button icon=&lt;CopyRegular/&gt; "Copy token" (Toast "Copied to clipboard") · Checkbox gating the close Button</td></tr>
+      <tr><td style="padding: 8px 12px; border-bottom: 1px solid #e0e0e0">Status, lifecycle, provenance, role, MFA, account, token status, scope, actor type</td><td style="padding: 8px 12px; border-bottom: 1px solid #e0e0e0; font-family: Consolas, 'Courier New', monospace">Badge appearance="tint" with icon slot (see the badge board for each colour) · PresenceBadge is not used</td></tr>
 
       <tr><td style="padding: 8px 12px; font-weight: 600">Sign-in layout</td><td style="padding: 8px 12px">Centred card, steps</td><td style="padding: 8px 12px; font-family: Consolas, 'Courier New', monospace">Card appearance="outline" (no shadow) · Field · Button · MessageBar · step heading receives focus on change</td></tr>
     </tbody>
@@ -81,7 +81,8 @@ a{color:#7d5200}a:hover{color:#704a00}
         <li><b>Neutrals</b> are Fluent's; the mockups' greys (e.g. --bd #e0e0e0, --fg2 #5c5c5c) move to the nearest Fluent token.</li>
         <li><b>Focus</b> is Fluent's black/white two-tone ring everywhere, never a gold ring.</li>
         <li><b>The As-of control</b> (slice 7) is one ToggleButton in the top bar for Search, a CI’s page and the Graph explorer, disabled with a Tooltip elsewhere; a past view shows the amber banner (warning intent, the clock-arrow icon History) and disables every change with one Tooltip. The History tab’s icons, one per kind of change: AddCircle, Edit, SubtractCircle, Archive, ArrowCounterclockwise, Link, ArrowSwap, LinkDismiss.</li>
-        <li><b>Nav</b> hides items for screens not yet built; Settings and Apps &amp; integrations stay tagged P1.</li>
+        <li><b>Nav</b> hides items for screens not yet built; Settings and Apps &amp; integrations stay tagged P1. Integration shows for Admins only; since slice 8 it holds API tokens alone, until its other screens are built.</li>
+        <li><b>API tokens</b> (slice 8): the icons Key (a token, as the nav item and as who made a change), Prohibited (Revoked), Copy (Copy token) and Add (Create token), all bundled Fluent icons. A token as who: KeyRegular 16 (aria-hidden), the name in Text weight="semibold" and Badge appearance="tint" color="subtle" "API token" after it; in the audit log’s Actor column the type badge leads, as "Person" does. The audit log adds the action group "API tokens" (created, revoked, used), the actor type "API token", and takes a token in the Actor filter as a TagPicker Tag with the key, "API token: owner sync".</li>
         <li><b>The TOTP QR code</b> (screen 2) is an image Goldmark serves, not inline data.</li>
       </ol>
       <p style="margin: 0; font-size: 12px; line-height: 16px; color: #616161">00-SharedStates and every screen mockup carry the old colour values; they are redrawn in their slice's screen handoff. The States board here supersedes 00-SharedStates.</p>
@@ -89,7 +90,7 @@ a{color:#7d5200}a:hover{color:#704a00}
   </section>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":2000}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":2100}}'>
 class Component extends DCLogic {
   renderVals() {
     return {};

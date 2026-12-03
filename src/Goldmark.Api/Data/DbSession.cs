@@ -7,7 +7,8 @@ namespace Goldmark.Api.Data;
 
 /// <summary>
 /// The application's only route to Dapper (NFR-SEC-3, DEC-040): one connection per request scope,
-/// opened on first use, with at most one transaction at a time. Every SQL argument is
+/// opened on first use, with at most one transaction at a time. A connection that broke (SqlClient
+/// closes it) is replaced before the next statement outside a transaction (#93). Every SQL argument is
 /// <see cref="ConstantExpectedAttribute"/>, so the build refuses SQL built from runtime values
 /// (CA1857 is an error under TreatWarningsAsErrors): interpolation, concatenation and variables fail
 /// to compile, and values travel as Dapper parameters. <c>SqlGateTests</c> check that no other file
@@ -133,6 +134,16 @@ internal sealed class DbSession(SqlConnectionFactory factory, ActingPrincipal? a
 
     private async Task<SqlConnection> OpenAsync(CancellationToken cancellationToken)
     {
+        // SqlClient closes a connection that broke (a killed session, a network fault). Outside a transaction a
+        // new connection takes its place, and who is acting is set on it again (#93). Inside one the statement
+        // fails, as the transaction went with the connection.
+        if (_connection is { State: not ConnectionState.Open } && _transaction is null)
+        {
+            await _connection.DisposeAsync();
+            _connection = null;
+            _actorSet = false;
+        }
+
         if (_connection is null)
         {
             _connection = new SqlConnection(factory.CreateBuilder().ConnectionString);

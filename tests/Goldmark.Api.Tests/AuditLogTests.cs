@@ -101,6 +101,120 @@ public sealed class AuditLogTests
         Assert.Null(query.ActorId);
     }
 
+    [Fact]
+    public void The_actor_filter_takes_an_API_token_as_token_and_its_id_and_the_export_records_it_so()
+    {
+        var token = Guid.CreateVersion7();
+
+        var (query, problem) = AuditQuery.Parse(Query(("actor", $"token:{token:D}")));
+
+        Assert.Null(problem);
+        Assert.Equal((AuditActorTypes.Token, token), (query!.ActorType, query.ActorId));
+        Assert.Equal($"token:{token:D}", query.Describe()["actor"]);
+        var (person, _) = AuditQuery.Parse(Query(("actor", token.ToString("D"))));
+        Assert.Equal((AuditActorTypes.User, token), (person!.ActorType, person.ActorId));
+    }
+
+    [Theory]
+    [InlineData("token:")]
+    [InlineData("token:owner sync")]
+    [InlineData("Token:0193f5a2-6c1e-7d3a-9b2e-5f4a3c2d1e0f")]
+    [InlineData("token:0193f5a26c1e7d3a9b2e5f4a3c2d1e0f")]
+    public void An_actor_filter_for_a_token_needs_its_id(string value)
+    {
+        var (query, problem) = AuditQuery.Parse(Query(("actor", value)));
+
+        Assert.Null(query);
+        Assert.NotNull(problem);
+    }
+
+    [Fact]
+    public void The_API_token_actions_are_a_group_of_their_own()
+    {
+        Assert.Equal(
+            [("token.created", "API token created"), ("token.revoked", "API token revoked"), ("token.used", "API token used")],
+            AuditCatalog.Actions.Where(a => a.Group == "API tokens").Select(a => (a.Code, a.Label)));
+        Assert.All(AuditCatalog.Actions.Where(a => a.Group == "API tokens"), a => Assert.Equal(AuditCatalog.Succeeded, a.Outcome));
+    }
+
+    [Fact]
+    public void The_export_names_an_API_token_as_who_acted_and_as_what_an_entry_is_about()
+    {
+        var token = Guid.CreateVersion7();
+        var entries = new[]
+        {
+            new AuditEntry(9, new DateTime(2026, 11, 22, 8, 14, 0, DateTimeKind.Utc), new AuditParty(AuditActorTypes.Token, token, null, null, false, Name: "owner sync"),
+                AuditActions.CiChanged, "CI changed", AuditCatalog.Succeeded,
+                new AuditParty(AuditTargetTypes.Ci, Guid.NewGuid(), null, null, false, Name: "app-erp-db01", CiType: "VirtualMachine"), null, null),
+            new AuditEntry(10, new DateTime(2026, 11, 22, 8, 15, 0, DateTimeKind.Utc), new AuditParty(AuditActorTypes.Token, token, null, null, false, Name: "owner sync"),
+                AuditActions.TokenUsed, "API token used", AuditCatalog.Succeeded,
+                new AuditParty(AuditTargetTypes.ApiToken, token, null, null, false, Name: "owner sync"), null, null),
+        };
+
+        var lines = AuditLog.ToCsv(entries).Split("\r\n");
+
+        Assert.Equal("2026-11-22 08:14:00,API token,owner sync (API token),CI changed,ci.changed,app-erp-db01 (VirtualMachine),,Succeeded,", lines[1]);
+        Assert.Equal("2026-11-22 08:15:00,API token,owner sync (API token),API token used,token.used,owner sync (API token),,Succeeded,", lines[2]);
+    }
+
+    [Theory]
+    [InlineData("2026-10-20T08:00:00+02:00", "2026-10-20T06:00:00.0000000+00:00")]
+    [InlineData("2026-10-13T00:00:00Z", "2026-10-13T00:00:00.0000000+00:00")]
+    [InlineData("2026-10-20T08:00Z", "2026-10-20T08:00:00.0000000+00:00")]
+    [InlineData("2026-10-20T08:00+05:30", "2026-10-20T02:30:00.0000000+00:00")]
+    [InlineData("2026-10-20T08:00:00.5Z", "2026-10-20T08:00:00.5000000+00:00")]
+    [InlineData("2026-11-22T20:10:00.123Z", "2026-11-22T20:10:00.1230000+00:00")]
+    [InlineData("2026-10-20T08:00:00.1234567-04:00", "2026-10-20T12:00:00.1234567+00:00")]
+    [InlineData("2000-01-01T00:00:00Z", "2000-01-01T00:00:00.0000000+00:00")]
+    [InlineData("9998-12-31T23:59:59.9999999Z", "9998-12-31T23:59:59.9999999+00:00")]
+    public void A_time_is_a_full_ISO_8601_date_and_time_with_Z_or_an_offset_read_as_UTC(string value, string utc)
+    {
+        foreach (var name in new[] { "from", "to" })
+        {
+            var (query, problem) = AuditQuery.Parse(Query((name, value)));
+
+            Assert.Null(problem);
+            Assert.Equal(utc, (name == "from" ? query!.From : query!.To)!.Value.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+        }
+    }
+
+    [Theory]
+    [InlineData("2026-10-20")] // a date alone
+    [InlineData("2026-10-20T08:00:00")] // no zone: each client would read it differently
+    [InlineData("2026-10-20T08:00")]
+    [InlineData("2026-10-20T08Z")] // no minutes
+    [InlineData("2026-10-20T08:00:00.Z")]
+    [InlineData("2026-10-20T08:00:00.12345678Z")] // eight decimals
+    [InlineData("2026-10-20 08:00:00Z")]
+    [InlineData("2026-10-20t08:00:00z")]
+    [InlineData("20261020T080000Z")] // ISO 8601's basic format
+    [InlineData("2026-10-20T08:00:00+0200")]
+    [InlineData("2026-10-20T08:00:00+02")]
+    [InlineData("2026-10-20T08:00:00 02:00")] // a "+" a query string didn't encode
+    [InlineData("Tue, 20 Oct 2026 08:00:00 GMT")]
+    [InlineData("10/20/2026 08:00:00")]
+    [InlineData(" 2026-10-20T08:00:00Z")]
+    [InlineData("2026-10-20T08:00:00Z\n")]
+    [InlineData("2026-02-30T08:00:00Z")]
+    [InlineData("2026-10-20T24:00:00Z")]
+    [InlineData("2026-10-20T08:00:00+15:00")]
+    [InlineData("1999-12-31T23:59:59Z")] // the years are 2000 to 9998, in UTC
+    [InlineData("2000-01-01T00:30:00+01:00")]
+    [InlineData("9998-12-31T23:00:00-05:00")]
+    [InlineData("9999-01-01T00:00:00Z")]
+    [InlineData("２０２６-10-20T08:00:00Z")] // digits are 0 to 9 only
+    public void Any_other_time_is_InvalidTime(string value)
+    {
+        foreach (var name in new[] { "from", "to" })
+        {
+            var (query, problem) = AuditQuery.Parse(Query((name, value)));
+
+            Assert.Null(query);
+            var details = Assert.IsType<HttpValidationProblemDetails>(Assert.IsType<ProblemHttpResult>(problem).ProblemDetails);
+            Assert.Equal(["InvalidTime"], details.Errors[name]);
+        }
+    }
+
     [Theory]
     [InlineData("ip", "10.20.%")]
     [InlineData("ip", "10.20.4_")]

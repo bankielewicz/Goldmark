@@ -6,4 +6,8 @@
     <Project Path="tests/Goldmark.Api.IntegrationTests/Goldmark.Api.IntegrationTests.csproj" />
     <Project Path="tests/Goldmark.Api.Tests/Goldmark.Api.Tests.csproj" />
   </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/openapi/Goldmark.OpenApi.Check/Goldmark.OpenApi.Check.csproj" />
+    <Project Path="tools/openapi/Goldmark.OpenApi/Goldmark.OpenApi.csproj" />
+  </Folder>
 </Solution>

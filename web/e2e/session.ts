@@ -112,6 +112,42 @@ export async function useScheme(page: Page, scheme: 'light' | 'dark') {
   await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'));
 }
 
+/**
+ * The audit log's filters: how many lines they take, and each field whose arrow is drawn outside its box (Fluent's
+ * Combobox once did in a 190 px field). Fields line up by their bottoms, as the row aligns them.
+ */
+export async function auditFilters(page: Page): Promise<{ lines: number; arrowsOutside: string[] }> {
+  return page.getByRole('search', { name: 'Filter the audit log' }).evaluate((row) => {
+    const bottoms = new Set([...row.children].map((field) => Math.round(field.getBoundingClientRect().bottom)));
+    const boxes = [...row.querySelectorAll<HTMLElement>('.fui-Combobox, .fui-Dropdown, .fui-TagPickerControl')];
+    const arrowsOutside = boxes.flatMap((box) => {
+      const outer = box.getBoundingClientRect();
+      const label = box.closest('.fui-Field')?.querySelector('label')?.textContent ?? box.className.split(' ')[0];
+      return [
+        ...box.querySelectorAll(
+          '.fui-Combobox__expandIcon, .fui-Dropdown__expandIcon, .fui-TagPickerControl__expandIcon',
+        ),
+      ]
+        .map((arrow) => arrow.getBoundingClientRect())
+        .filter((arrow) => arrow.width > 1 && (arrow.left < outer.left || arrow.right > outer.right))
+        .map(
+          (arrow) =>
+            `${label}: the arrow ends at ${Math.round(arrow.right)} px, its box at ${Math.round(outer.right)} px`,
+        );
+    });
+    return { lines: bottoms.size, arrowsOutside };
+  });
+}
+
+/** The width of an audit log filter's box (its Combobox, Dropdown or Tag picker), by the field's label. */
+export async function auditFilterWidth(page: Page, label: string): Promise<number> {
+  return page.getByRole('search', { name: 'Filter the audit log' }).evaluate((row, wanted) => {
+    const field = [...row.querySelectorAll('.fui-Field')].find((f) => f.querySelector('label')?.textContent === wanted);
+    const box = field?.querySelector('.fui-Combobox, .fui-Dropdown, .fui-TagPickerControl');
+    return Math.round(box?.getBoundingClientRect().width ?? 0);
+  }, label);
+}
+
 /** A toast by its title. Fluent repeats the text in an aria-live announcer, so text alone matches twice. */
 export function toast(page: Page, title: string) {
   return page.getByRole('listitem', { name: title, exact: true });

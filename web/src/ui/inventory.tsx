@@ -33,10 +33,16 @@ import { api, ApiError, type SessionUser } from '../api';
 
 export type AttributeKind = 'string' | 'number' | 'bool' | 'date' | 'enum' | 'ciRef';
 
-/** Who changed a definition or a CI last; the name is null when the account no longer exists. */
+/**
+ * Who changed a definition, a CI or a relationship last: a person's account (`kind` `user`; the display name is null
+ * when the account no longer exists), or since slice 8 an API token acting as itself (`kind` `token`, its `name`;
+ * DEC-048), which only CIs and relationships can have.
+ */
 export interface ChangedBy {
   id: string | null;
   displayName: string | null;
+  kind?: 'user' | 'token';
+  name?: string | null;
 }
 
 export interface AttributeDef {

@@ -2713,3 +2713,280 @@ smoke test, with a rotation check added, passes (Playwright 10/10).
   Source badges and a filter by source arrive with sources (slices 10 and 11); the history's `by` already carries
   them. The estate-wide change history is screen 15 (slice 23). The screens follow their approved boards (item
   10; the handoff was `tmp/screen-handoff-slice7.md`, rule 3).
+
+## DEC-048 Slice 8: API tokens, the OpenAPI contract and the partial save
+
+- **Status.** Approved by the owner on 2026-11-22 ("Ok. Approved"); branch `slice/08-api-tokens-openapi` from
+  `2f28edc` (after PR #82). HANDOFF row 8: "Scoped hashed API tokens, `spec/openapi/v1.json`, contract tests,
+  Deprecation/Sunset, `docs/integration/api-stability.md`; `/api/v1/health` decision; the CI partial save, PATCH
+  (#48, DEC-044 item 11)", done when "US-06/54; US-50 infrastructure …; CI fails on an unreviewed breaking OpenAPI
+  diff; #48 closed" (screen 18). Issue #35 (strict ISO 8601 times in the audit API) belongs here too (DEC-041 item 7,
+  DEC-044 item 5). Items 1 to 8 (2026-11-22), 9 to 11 (2026-11-23), 12 to 14 and, after the code review of PR #91,
+  15 to 19 (2026-11-30), and 20 (2026-12-03) are the owner's, each by
+  AskQuestion with the options as asked; the rest were settled without asking, each with its reason, and are the owner's to change in
+  review.
+- **1. The OpenAPI document is built from the endpoints** (owner: "A. Microsoft's OpenAPI package
+  (Microsoft.AspNetCore.OpenApi 10.0.15, MIT) builds it from the endpoints; a test renders it and fails when it
+  differs from the committed file; a script rewrites the file when the API changes on purpose (Recommended)").
+  The package is Microsoft's, signed, MIT, and brings `Microsoft.OpenApi` 2.x. Its documented default is OpenAPI
+  3.0, so the app asks for 3.1 (US-50) explicitly. Rejected: B, `Microsoft.Extensions.ApiDescription.Server` writing
+  the file during `dotnet build`, which starts the app and would need a way past its start-up checks (`Program.cs`
+  refuses to start without its settings); C, a document written by hand, which drifts from the code.
+- **2. The contract tests use a validator in the repository** (owner: "A. A small validator in the repository for
+  the schema rules the document uses; it refuses any rule it doesn't implement, so it can't pass silently; it has
+  its own tests; no package (Recommended)"). Rejected: B, JsonSchema.Net 9.7.0 with JsonPointer.Net, Json.More.Net
+  and Humanizer.Core: its published binaries come under the json-everything "Open Source Maintenance Fee"
+  agreement (`OSMFEULA.txt` in the package: a monthly fee for users with US$10,000 or more of yearly revenue who
+  use it in revenue-generating work; the source stays MIT), read from the package itself on 2026-11-22.
+- **3. CI fails on an unreviewed breaking change by a checker in the repository** (owner: "A. A checker in the
+  repository compares the PR's document with main's and fails on anything that isn't an addition (a removed path,
+  field or parameter, a new required input, a changed type), unless a reviewed file in the PR accepts that change;
+  it runs in the existing .NET job, with its own tests (Recommended)"). No CI job is added, so the "CI must pass"
+  ruleset (DEC-018) stays as it is. Rejected: B, oasdiff as a pinned GitHub Action (a new CI dependency whose
+  OpenAPI 3.1 support would need checking).
+- **4. Scopes: read and write for the inventory, nothing administrative** (owner: "A. Read and write for the
+  inventory: cis:read (CIs, their types, search, history), cis:write (create, change, retire, restore),
+  relationships:read (relationships and the graph), relationships:write; users, types, the audit log and tokens
+  stay with signed-in people (Recommended)"). Rejected: B, read scopes only; C, also `audit:read`. `ingest:write`
+  arrives with sources (slice 13), since such a token is bound to one source (US-06, FR-IN-4).
+- **5. A token lasts at most 365 days** (owner: "A. Up to 365 days: presets 30, 90 (the default) and 180 days, or a
+  custom date within a year (Recommended)"). Every token expires (US-06). Rejected: B, 180 days; C, two years.
+- **6. No `/api/v1/health`** (owner: "A. No /api/v1/health: the two /health endpoints stay the health checks, and
+  the OpenAPI document describes them too; a richer report (component status, versions) would be a separate
+  Admin-only endpoint when someone needs it (Recommended)"), settling DEC-008's deferral. Rejected: B, the same
+  anonymous answer inside `/api/v1`; C, an Admin-only report with component status and versions.
+- **7. The slice 8 boards, with the Notes board's 16 defaults and its design-system changes** (owner: "A. Approve
+  as drawn (Recommended)"; rejected: B, the "API token" badge after the name in the audit log's Actor column too;
+  C, changes). Canvas https://claude.ai/artifact/QYtrozdmDDxRUzxaWjmgNE, 47 boards; the handoff was
+  `tmp/screen-handoff-slice8.md` (rule 3); the boards and their notes are in `docs/design/screens/slice-8/`.
+- **8. A token dies with its creator's account or Admin role** (owner: "B. Revoke them automatically: disabling
+  the account, or taking away its Admin role, revokes every token it created in the same step, each audited as
+  \"API token revoked\"; a script set up by someone who left stops at once and needs a new token (Recommended)").
+  The revocations are in the transaction of the change to the account, each audited with its reason
+  (`creator-disabled`, `creator-not-admin`) and with the person who made the change as actor. Creating a token
+  reads its creator's account and roles under locks held to the commit, so a disable or a role change made at the
+  same moment either commits first (the creation is refused, 403) or waits and then revokes the new token too.
+  Rejected: A, keep the tokens working; C, keep them working but marked on screen 18.
+- **9. The audit log's filter row stays on one line in its usual state** (owner: "A. Wide only while needed: Actor
+  is 280 px while it holds a token chip, Action 250 px while it holds a whole group; otherwise the slice 4 widths
+  (190 and 200 px), so the usual row stays on one line at 1440 px (Recommended)"). The boards draw three of the
+  seven filters, at the wider widths in every state; with all seven at those widths the row needs 1,220 px, where a
+  1440 px window leaves the page about 1,132 px beside the navigation. Rejected: B, the boards' widths always, with
+  Outcome on a second line at 1440 px.
+- **10. Older, app-wide differences the boards draw too stay with issue #87** (owner: "A. Add them to issue #87 with
+  the other older differences; screen 18 stays like the rest of the app for now (Recommended)"): semibold table
+  headers and field labels, error bars with a bold headline and a cause, the toast's size and Dismiss button,
+  badges with 4 px corners, the page's padding, no rail on a phone, crumbs without a link, the scrolling box's
+  role, and five older ones in the audit log (issue #87, items 8 to 21). Rejected: B, fix them across the app in
+  this PR; C, fix them on slice 8's screens only.
+- **11. Where a board's drawing differs from the Notes board or an approved screen, the built form stays** (owner:
+  "A. Keep them as built and list them under \"As built\" in the slice 8 README (Recommended)"): the usage panel
+  inside the page under its header, as Users & roles' details panel (Notes item 7); the browser's date field (the
+  Notes' components, DEC-047 item 10); the Actor filter's token as Fluent's TagPicker, removed with Delete (the
+  Notes: "TagPicker (Actor)"); a relationship's History entry with who on a second line (board 47; board 38 draws
+  one line). `docs/design/screens/slice-8/README.md` lists them under "As built". Rejected: B, rebuild them to the
+  drawings.
+- **12. A change to the API is specified in the approved plan, or the pull request fails** (owner, asked whether a
+  new allowed value in a response should fail the check, in their own words: "In the plan document generated via the /html-plan workflow, the planning agent must specificy the enhancement requirement for the CI check otherwise, the PR is to fail. this prevents the "bull in a china shop" behavior with any developer not following the API architecture documentation that has been approved.").
+  So the check stays as strict as it was built: a new allowed value in a response list fails it, as a removal
+  does (asked with the example of slice 13's `ingest:write` scope). And for the three other rules stricter than
+  "not an addition" (a response value that may now be null, a changed default of a request parameter, a number's
+  format going from int32 to int64): "B. All three fail, as built". What the check names passes only with an
+  entry in `spec/openapi/accepted-breaking-changes.json`, and an entry now has a required member `plan`: where the
+  approved plan of the work (the `/html-plan` document) specifies the change. A change no approved plan asked for
+  has nothing to name there, so nobody can accept it in passing. The `plan` member is how this slice reads the
+  owner's words; the check can require that a plan is named, not that the plan says so, which the owner's review
+  of the entry settles. HANDOFF rule 9. Rejected: A, a new response value passes as an addition (recommended, on
+  US-54's "new event types"); for the three rules, A (a request widened to int64 passes) and C (none fail).
+- **13. An audit log row that wraps at 1440 px stays with issue #87** (owner: "A. Leave it to issue #87
+  (Recommended)"). Board 45 draws a token's row on one line at 1440 px; as built the Actor cell wraps there (the
+  badge above the name) and the Affected cell probably does, because Fluent's table gives every column the same
+  width where the board's sizes them to their content. People's and CIs' rows wrap the same way since slice 4. The
+  browser test measures the 6 px gaps in a 1920 px window. Rejected: B, set widths for the audit table's Actor and
+  Affected columns in this PR.
+- **14. Three inconsistencies of the API are fixed in this slice** (owner: "B. Fix (b) in this PR"; the two new
+  board differences and the dark-mode hover contrast are deferred: a comment on #87 and a new issue). A request
+  that ASP.NET Core's binding can't read (a body that isn't JSON of the handler's shape) was a 400 without a body
+  and is now Problem Details with code `unreadable-request`, written after the endpoint answers
+  (`UseGoldmarkUnreadableRequests`), so the tests' check needs no allowance for it; ASP.NET Core answers that 400
+  in every environment (`ThrowOnBadRequest` off), since in Development, where `dotnet run` starts, it would throw
+  instead and the developer error page would answer. `POST /api/v1/tokens` answers
+  201 with `Location`, and `GET /api/v1/tokens/{id}` (Admin, never a token) answers there with the token as the
+  list has it, since a `Location` that nothing answers would be worse than none. That operation is new to v1 and no
+  plan had asked for it, so the owner was asked again: "A. Keep the new operation (Recommended)" (rejected: B, the
+  header names the existing `GET /api/v1/tokens/{id}/usage` and the new operation goes; C, no `Location` and no new
+  operation). A locked account's `lockedUntil` ends in `Z` like every other time. Rejected for the three together: A,
+  defer all three to an issue; C, list them in the PR only.
+- **15. Only `Authorization: Bearer sxt_…` makes a token request** (owner, on the code review of PR #91: "Only
+  Bearer sxt_ (Recommended)"). Until then any `Bearer` value did, which the list below had settled without asking:
+  behind a sign-on proxy that adds its own bearer token to every request, the second sign-in step answered 403 and
+  every request of a session 401 (reproduced in a test first). Now a value of the Bearer scheme whose token starts
+  with `sxt_`, in any case, is a token's request, authenticated by the token alone, so a mistyped or unknown token
+  is still 401 and never a session; any other value leaves the request to its session, its anti-forgery token
+  included, and with no session it is a request without credentials (401, no bearer challenge). Whoever can send
+  such a request could also leave the header out, so nothing opens. With it, from the same review (owner: "Fix
+  four, defer two (Recommended)"): a token spares the anti-forgery token only where it may act, on an endpoint that
+  names a scope; on an anonymous endpoint (sign-in, setup, the links), which a valid token reached without one, it
+  spares nothing. Rejected: B, keep any Bearer and note it under #31.
+- **16. A lock leaves the tokens its account created** (owner: "Keep, and say so (Recommended)"). Item 8 named
+  disabling the account and taking away Admin; a lock ends the person's sessions and stops their sign-in, is meant
+  to be undone, and Unlock could not bring a revoked token back. To stop an account's tokens, disable it or revoke
+  them; `api-stability.md` and `endpoint-access.md` say so, and a test holds it. Rejected: B, a lock revokes them
+  too, each audited with the reason `creator-locked`; C, decide later.
+- **17. "At most 365 days" counts whole days** (owner, asked afresh because the building session had settled it:
+  "A. Keep whole days (Recommended)"): a custom date up to 365 days ahead lasts to the end of that day in UTC, a
+  little under 366 days, as the Notes board's item 5 says; `api-stability.md` now says exactly that. Rejected: B,
+  the last date 364 days ahead, so no token lasts longer than 365 times 24 hours.
+- **18. The rate limiter stays after authentication** (owner, asked afresh for the same reason: "A. Keep it after
+  (Recommended)"): the per-token limit counts by the token that authenticated a request, so it has to know the
+  token. Rejected: B, the sign-in limits before authentication again, as DEC-040 had them, by middleware of our
+  own, since ASP.NET Core's limiter runs once for a request.
+- **19. Review round 1 of 2: the owner's `/code-review` of PR #91** (nine findings, each checked against the code
+  before any was fixed; owner: "Fix four, defer two (Recommended)"). Fixed: items 15 and 17's sentence; the audit
+  log asked for the token list without end when its address held a token it couldn't match, an ID in capitals or
+  no token's ID (an ID is now read in small letters, and a token asked for is kept even when none has that ID);
+  after no answer or a server error, Create token said "No token was created." and Revoke token "It still works.",
+  though the change may have been made and a new token's secret is then lost (the bar now says what to check, and
+  the list reads again). Seen to fail before the fix: item 15's two rules, in process and against SQL Server (the
+  sign-in step's 403 behind a proxy's token among them), and the endless requests (the browser test counted 177
+  in 1.5 seconds on the old page, for an ID no token has). Reasoned, not run: the same fault for an ID in capitals,
+  and the dialogs' new sentences and the list read, whose checks were only seen to pass with the fix; the sentence
+  of item 17 has no test. Deferred to issues: a token request that ends in 500 when its
+  connection breaks while its use is recorded (#93); the two history entries a held Back or Forward leaves (#94).
+  Rejected: B, fix all six; C, fix the first and the sentence only; D, fix nothing now. CodeQL's required check
+  failed on one alert, `js/xss-through-dom` in `docs/design/screens/slice-8/slice-8-boards.html`: the loader script
+  of the boards' bundled export, which builds the page from the file's own content and is never shipped or served.
+  Owner: "Dismiss this one alert (Recommended)"; dismissed as won't fix, the scan left as wide as it was. Rejected:
+  B, unpack the boards as slices 3 to 7 have them; C, exclude `docs/design/` from the scan; D, leave it to the
+  owner.
+- **20. Review round 2 of 2: the two findings round 1 deferred** (#93, #94), planned with `/html-plan` (the
+  private plan page "Slice 8 Round 2"). The owner's response, 2026-12-03: "1. [1] Which code must replace a closed
+  connection?  _(kept as proposed)_ → **DbSession, for each request** `session`" and "2. [2] How must the router
+  answer a held Back or Forward?  _(kept as proposed)_ → **With history.go() and a place in each entry** `go`". No
+  review had come in on round 1's push; a side agent's note in the same message said both could stay deferred and
+  the PR merge as it was, and the answer stands. Fixed, each with a test seen to fail first:
+  - *#93.* A token request answered 500 when its connection broke while its use was recorded (a killed session,
+    SQL error 596): the request's `DbSession` kept the closed connection, and the endpoint's next transaction failed
+    with "The connection is closed". `DbSession` now replaces a closed connection before the next statement outside
+    a transaction and sets who is acting on it again; inside a transaction the statement still fails, as the
+    transaction went with the connection. Rejected: B, only the token handler drops its connection after a failed
+    use record; C, #93 stays deferred.
+  - *#94.* Back or Forward at the leave dialog (while a new token's secret shows) added an entry for the held move
+    and another for Leave, and Forward lost the entry ahead. Each entry the router writes now holds its place in
+    `history.state` (a series and a number); a held move goes back with `history.go()`, and Leave goes the same
+    steps again, so the history keeps every entry. When the steps aren't known (an entry the router didn't write,
+    such as the skip link's `#main`, starts a new series), the router writes the page's address as a new entry, as
+    before, and never calls `history.go(0)`, which would reload the page and lose the secret. `useLocation` reads
+    the address the app shows, so a held move never renders the page it is leaving for. The plan's sketch was made
+    safer in this way after the owner answered, and the owner was told. The browser test checks Back then Leave,
+    Forward then Stay, two steps at once, a reload and the skip link's entry, each failing on the old router first,
+    and that an unknown step count never reloads the page (a guard, which the old router couldn't fail; a Leave
+    pressed before the return lands was checked only in a harness, since a browser test can't time it). Added after
+    a side agent's note that the plan's two checks left those cases untested. Rejected: B, #94 stays deferred.
+  - *Round 2's stop-time review* (Codex, 2026-12-03; the first batch about round 2's own changes, so fixed in it,
+    HANDOFF rule 2): with the history API tokens, Search, API tokens, a held Back, then a move in the history to the
+    first API tokens entry (not held: it's the same page), the dialog stayed open and Leave went the held move's
+    steps again from the wrong entry: the secret went, and the person didn't reach Search. Leave now goes the steps
+    again only from the held page's own entry; otherwise, or when its move lands anywhere else, it goes to the
+    address it chose as a new entry, as before #94, so Leave always leaves. The browser test's new case failed on
+    `90cfa51` first.
+
+  Both review rounds are now used; a later finding goes to the owner as fix-now or defer (HANDOFF rule 2).
+- **Settled without asking, open to veto:**
+  - *A token request needs no anti-forgery token.* NFR-SEC-2 asks for it on cookie-authenticated changes; a
+    browser never sends an `Authorization` header across sites by itself, so a request that presents a bearer
+    token is authenticated by the token alone and the session cookie is ignored for it. Narrowed by the owner in
+    item 15: a token request is one with `Bearer sxt_…`, and it spares the anti-forgery token only on an endpoint
+    that names a scope.
+  - *A token acts as itself*, never as the Admin who created it: the PRD's `ApiToken` table has no user. The audit
+    log names it (actor type `Token`), and `ChangedBy` holds `token:<id>`, which a CI's history resolves to the
+    token's name (the boards' "owner sync · API token"; DEC-047 item 6 kept `ChangedBy` open for such sources).
+  - *The secret* is `sxt_` and 43 letters and digits (32 random bytes); Goldmark keeps its SHA-256 (US-06,
+    NFR-SEC-5) and its last four characters, which the screen and the audit log show. The handoff's sample has 42
+    characters after `sxt_`; the boards keep the sample as drawn, the code makes 43.
+  - *Token use* (US-07): every change a token makes is audited with the token as actor, as a person's is; reads
+    are recorded as "API token used" at most once an hour per token, and the last-used time at most once a minute,
+    so a script that reads all day doesn't write a row per request.
+  - *The rate limit is per token* (PRD §5.7), a setting with a default, applied after authentication.
+  - *`PATCH /api/v1/cis/{id}` follows RFC 7396* (JSON Merge Patch, `application/merge-patch+json`): a field left
+    out stays, `null` clears it; the name can't be cleared; If-Match is required as for PUT (DEC-044 items 11
+    and 13).
+  - *#35:* the audit API's `from` and `to` accept only full ISO 8601 times with `Z` or an offset
+    (`2026-10-20T08:00:00+02:00` stays valid); anything else is 400 `InvalidTime`, as `asOf` (DEC-047 item 2).
+  - *Deprecation and Sunset* (US-54, RFC 9745 and RFC 8594) are endpoint metadata that adds both headers and marks
+    the operation deprecated in the document; no v1 endpoint is deprecated yet.
+  - *A token is presented only as `Authorization: Bearer`*, as US-06 says. A request with another scheme in that
+    header (a proxy's Basic or Negotiate) is not a token request and keeps using its session; nor, since item 15,
+    is another system's bearer token. A wrong, expired or
+    revoked token is 401 with `WWW-Authenticate: Bearer error="invalid_token"`; a token without the endpoint's
+    scope is 403 with `error="insufficient_scope"`.
+  - *The middleware order is now routing, authentication, rate limiter, authorization* (DEC-040 named the limiter
+    before authentication): the per-token limit counts requests by the token that authenticated them, so it must
+    run after authentication. The sign-in limits count by client address and are unchanged. The owner's since
+    item 18.
+  - *Every 429 is Problem Details* with code `rate-limited` and `Retry-After` in seconds, the sign-in limits'
+    too, whose 429 had an empty body: one answer for scripts and the web app. The per-token limit is the setting
+    `Goldmark:Api:TokenRequestsPerMinute` (600 by default, 1 to 100,000).
+  - *Screen 18's "last 20 actions" of a token* reads the audit log by actor: index `IX_AuditLog_Actor` (actor
+    type, actor ID, newest first) in migration 0010, and the actor filter compares `ActorId` as text so the
+    index is sought rather than scanned.
+  - *PATCH refuses a member it doesn't know* (400 with `UnknownField` for that member) rather than ignoring it,
+    since a misspelt field would otherwise change nothing without a word; a body sent as anything but
+    `application/merge-patch+json` is 415 `unsupported-media-type` with `Accept-Patch`.
+  - *PATCH's `null` for a name the type doesn't have is refused* (`UnknownAttribute`), a wrongly cased name
+    included, as PUT refuses it: the merge keeps the `null` and PUT's check judges it, so it clears a defined
+    attribute and refuses a required one. Before, such a `null` was dropped and the request changed nothing without
+    a word (found by the review of parts A and B).
+  - *Every error answer is Problem Details whatever the request's `Accept` says*
+    (`Hosting/AnyAcceptProblemDetailsWriter`, registered after `AddProblemDetails()`): ASP.NET Core's own writer
+    refuses a request that accepts only `text/csv`, so a script asking the graph export for CSV with an expired
+    token, or past its limit, got an empty 500 without `WWW-Authenticate` or `Retry-After` (same review).
+  - *One lock order for a token and its creator's account* (item 8): creating a token, and revoking one by hand,
+    take the creator's account row under the update lock that the count of enabled Admins takes before they touch
+    the token's row, so each queues with a disable or a removal of Admin instead of deadlocking with it. A token
+    that the change revoked meanwhile is answered as one revoked already (409 `not-active`). Both deadlocks were
+    reproduced in tests first; the losing request had answered 500.
+  - *"At most 365 days" counts whole days* (item 5): a custom date 365 days ahead lasts to the end of that day in
+    UTC, a little under 366 days (the Notes board's item 5). The owner's since item 17.
+  - *The document isn't served.* `spec/openapi/v1.json` in the repository is the published document; no endpoint
+    is added, so the endpoint inventory and `docs/security/endpoint-access.md` don't change. It holds nothing of
+    one installation or one run (no host, no time), is the same bytes rendered on Linux and on Windows, and
+    describes every routed endpoint but the two catch-alls and the SPA shell, which `ApiDocument.Excluded` names
+    and a test checks.
+  - *What a handler's signature shows comes from the handler; the rest is declared beside it.* Handlers answer
+    with named records where they answered with anonymous objects (the JSON is unchanged), and `ApiContract`'s
+    `Problems`, `Headers`, `IfMatch`, `Query`, `Body`, `Or` and `Explain` declare what a signature can't show.
+    What every endpoint shares comes from its metadata: 401 and 403 on a protected one, 400 on a change or a
+    request with a body, 429 and 500 everywhere, the security schemes from its access policy and token scope, and
+    `deprecated` with its headers from `EndpointDeprecation`. Every operation has an explicit `operationId`.
+  - *The published schemas stay open and the tests' check is closed.* The document adds no
+    `additionalProperties: false`, since a client must tolerate added members (US-54); the tests refuse a member
+    the schema doesn't declare, so the document can't lag behind the API.
+  - *Problem Details is one schema, and its `code` has no list of values:* new codes arrive with new features.
+    Where the document does list a response member's values (an outcome, a kind, a state), a new value fails the
+    check (item 12).
+  - *The validator* (item 2) is `tools/openapi/Goldmark.OpenApi` (no packages, no ASP.NET Core): the keywords the
+    document uses (`type`, `enum`, `properties`, `required`, `additionalProperties`, `items`, `anyOf`, `oneOf`,
+    `$ref` to a component, `format` for `date`, `date-time`, `decimal`, `int32`, `int64` and `uuid`, `maxLength`,
+    `minimum`, `maximum`) and nothing else. It refuses a document with any other keyword, format, reference or
+    response construct when it reads it, naming the pointer. Both test hosts check every response of a routed
+    endpoint with it (`tests/Shared/ContractValidation.cs`, the same file compiled into both test projects): the
+    operation, the status, the media type, the body, the required headers. A response that breaks the document
+    fails the request that got it. A test's own endpoint is marked `OutsideTheContract`, and the measured runs of
+    `PerformanceTests` go without the check so it isn't in their times.
+  - *The checker* (item 3) is the same library's `Breaking/` with the console `tools/openapi/Goldmark.OpenApi.Check`
+    and `tools/openapi/check-breaking.sh <base-revision>`, run by CI's .NET job against the pull request's base
+    (a push's previous head). Each breaking change has a stable ID; `spec/openapi/accepted-breaking-changes.json`
+    accepts one by its ID for one base document (its SHA-256), naming the plan that specifies it (item 12), with
+    the owner's reason and the date, so an entry can't accept a later change. A change in a schema many operations share is one finding. It refuses a
+    construct it doesn't understand (exit 2) instead of passing.
+  - *v1 stays for "at least two minor releases" after v2 ships,* as US-54 says, in
+    `docs/integration/api-stability.md`. The brief the document was first built from said 12 months, which no
+    requirement or decision does.
+  - *Found by checking every response against the document:* the audit list's 400 for a filter that isn't valid
+    wasn't declared; a nullable raw-JSON member (an audit entry's `details`) was described as "null or anything",
+    which a null matches twice; PUT's `attributes` had no schema. All three were faults of the document, not of
+    the API, and are fixed in it.
+  - *Known and left:* a request whose `Content-Type` isn't JSON, or that has no body, to an operation that takes
+    a JSON body matches no endpoint and gets the API's 404 where a 415 would say more; on screen 18's usage panel
+    and in the audit log a custom CI type shows the generic icon, since the type catalog isn't loaded there.

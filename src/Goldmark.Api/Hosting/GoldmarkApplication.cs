@@ -77,8 +77,13 @@ internal static class GoldmarkApplication
         builder.Services.AddHostedService<AuditRetentionJob>();
         builder.Services.AddSingleton<SpaShell>();
         builder.Services.AddGoldmarkHealthChecks();
-        builder.Services.AddProblemDetails();
+        // The fallback writer must come after ASP.NET Core's, which answers every request that accepts JSON.
+        builder.Services.AddProblemDetails().AddSingleton<IProblemDetailsWriter, AnyAcceptProblemDetailsWriter>();
         builder.Services.ConfigureHttpJsonOptions(json => json.SerializerOptions.Converters.Add(new UtcDateTimeConverter()));
+        // In Development ASP.NET Core throws on a request it can't read; everywhere it must answer 400, which
+        // UseGoldmarkUnreadableRequests then describes, so the API answers alike in every environment.
+        builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
+        builder.Services.AddGoldmarkApiDocument();
         builder.Services.AddGoldmarkAuth();
 
         builder.Services.AddOptions<HstsOptions>().Configure<IOptions<HttpsOptions>>((hsts, https) =>
@@ -131,9 +136,14 @@ internal static class GoldmarkApplication
         // request that reaches routing gets an endpoint (or none) before authorization runs.
         app.UseGoldmarkStaticFiles();
         app.UseRouting();
-        app.UseRateLimiter();
+        // Before authentication and the rate limiter, so a deprecated endpoint's refusals carry its headers too (US-54).
+        app.UseGoldmarkDeprecation();
         app.UseAuthentication();
+        // After authentication, so an API token's requests count against the token (PRD §5.7, DEC-048); the
+        // credentials limit is the endpoint's, per client address, as before. Before authorization, so a refused request counts.
+        app.UseRateLimiter();
         app.UseAuthorization();
+        app.UseGoldmarkUnreadableRequests();
         app.MapGoldmarkHealthEndpoints();
         app.MapGoldmarkApi();
         app.MapGoldmarkSpa();

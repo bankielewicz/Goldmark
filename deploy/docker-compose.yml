@@ -112,6 +112,7 @@ services:
       Goldmark__Https__Hsts__Enabled: ${GOLDMARK_HSTS_ENABLED:-}
       Goldmark__Https__Hsts__MaxAgeDays: ${GOLDMARK_HSTS_MAX_AGE_DAYS:-365}
       Goldmark__Logging__MinimumLevel: ${GOLDMARK_LOG_LEVEL:-Information}
+      Goldmark__Api__TokenRequestsPerMinute: ${GOLDMARK_API_TOKEN_REQUESTS_PER_MINUTE:-600}
       # The way back in when no administrator can sign in (DEC-042 item 6); empty = off.
       Goldmark__Auth__RecoverAdmin: ${GOLDMARK_RECOVER_ADMIN:-}
       Goldmark__Auth__RecoverAdminCode: ${GOLDMARK_RECOVER_CODE:-}

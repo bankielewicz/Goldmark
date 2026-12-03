@@ -3,13 +3,15 @@ using Goldmark.Api.Audit;
 using Goldmark.Api.Data;
 using Goldmark.Api.Hosting;
 using Goldmark.Api.Security;
+using Goldmark.Api.Tokens;
 using Microsoft.Data.SqlClient;
 
 namespace Goldmark.Api.Inventory;
 
 /// <summary>
 /// Relationships between CIs (screen 5's Relationships tab; US-11, FR-CM-6; DEC-046). Everyone signed in reads them;
-/// Admins and Editors add, change and delete (<see cref="AccessPolicy.CiEditor"/>). A relationship's type and ends
+/// Admins and Editors add, change and delete (<see cref="AccessPolicy.CiEditor"/>); an API token reads with
+/// <c>relationships:read</c> and writes with <c>relationships:write</c> (DEC-048). A relationship's type and ends
 /// never change: a change sets its redundancy group (item 2), and deleting it ends it, its history keeping it
 /// (item 1). Several CIs in one Add are one request each (item 6). Every change is audited in its transaction; a
 /// change or delete needs the relationship's ETag in If-Match (428 without it, 412 if someone else changed it
@@ -27,36 +29,78 @@ internal static class RelationshipEndpoints
     public static RouteGroupBuilder MapRelationshipEndpoints(this RouteGroupBuilder api)
     {
         api.MapGet("/cis/{id:guid}/relationships", ListAsync)
-            .RequireAccess(AccessPolicy.SignedIn)
-            .WithDisplayName("Relationships: a CI's");
+            .RequireAccess(AccessPolicy.SignedIn, TokenScopes.RelationshipsRead)
+            .WithDisplayName("Relationships: a CI's")
+            .WithName("listCiRelationships")
+            .Produces<RelationshipSections>()
+            .Or<RelationshipPage>()
+            .Query(
+                new ApiQueryParameter("direction", "One section, paged: what the CI depends on, or what depends on it. Left out: the first page of both.",
+                    ApiSchemas.OneOf([RelationshipDirections.Dependencies, RelationshipDirections.Dependents])),
+                new ApiQueryParameter("limit", "How many relationships a page of a section holds.",
+                    ApiSchemas.Integer(1, RelationshipStore.MaxLimit, RelationshipStore.DefaultLimit)),
+                new ApiQueryParameter("cursor", "The section's previous page's `next`; only with `direction`.", ApiSchemas.Text()),
+                AsOf.Query)
+            .Problems(StatusCodes.Status400BadRequest, StatusCodes.Status404NotFound)
+            .Explain("Without `direction`, both sections; with it, that section's page. With `asOf`, the relationships in force then, " +
+                "each saying whether it has ended since.");
 
         api.MapGet("/cis/{id:guid}/redundancy-groups", GroupsAsync)
-            .RequireAccess(AccessPolicy.SignedIn)
-            .WithDisplayName("Relationships: a CI's redundancy groups");
+            .RequireAccess(AccessPolicy.SignedIn, TokenScopes.RelationshipsRead)
+            .WithDisplayName("Relationships: a CI's redundancy groups")
+            .WithName("listCiRedundancyGroups")
+            .Produces<RedundancyGroupList>()
+            .Problems(StatusCodes.Status400BadRequest, StatusCodes.Status404NotFound);
 
         api.MapGet("/relationships/{id:guid}", GetAsync)
-            .RequireAccess(AccessPolicy.SignedIn)
-            .WithDisplayName("Relationships: get");
+            .RequireAccess(AccessPolicy.SignedIn, TokenScopes.RelationshipsRead)
+            .WithDisplayName("Relationships: get")
+            .WithName("getRelationship")
+            .Produces<RelationshipDetail>()
+            .Problems(StatusCodes.Status400BadRequest, StatusCodes.Status404NotFound)
+            .Headers(ApiHeaders.ETag(StatusCodes.Status200OK, "relationship"));
 
         api.MapPost("/relationships", CreateAsync)
-            .RequireAccess(AccessPolicy.CiEditor)
-            .WithDisplayName("Relationships: add");
+            .RequireAccess(AccessPolicy.CiEditor, TokenScopes.RelationshipsWrite)
+            .WithDisplayName("Relationships: add")
+            .WithName("createRelationship")
+            .Produces<RelationshipDetail>(StatusCodes.Status201Created)
+            .Problems(StatusCodes.Status409Conflict, StatusCodes.Status412PreconditionFailed)
+            .Headers(ApiHeaders.Location(StatusCodes.Status201Created, "relationship"), ApiHeaders.ETag(StatusCodes.Status201Created, "relationship"))
+            .Explain("409 `exists` when the same relationship does. Neither CI may be retired.");
 
         api.MapPut("/relationships/{id:guid}", ChangeAsync)
-            .RequireAccess(AccessPolicy.CiEditor)
-            .WithDisplayName("Relationships: change");
+            .RequireAccess(AccessPolicy.CiEditor, TokenScopes.RelationshipsWrite)
+            .WithDisplayName("Relationships: change")
+            .WithName("updateRelationship")
+            .Produces<RelationshipDetail>()
+            .Problems(StatusCodes.Status404NotFound)
+            .IfMatch("The relationship's ETag, from its last read or save.")
+            .Headers(ApiHeaders.ETag(StatusCodes.Status200OK, "relationship"))
+            .Explain("Sets the redundancy group, the one thing about a relationship that changes.");
 
         api.MapDelete("/relationships/{id:guid}", DeleteAsync)
-            .RequireAccess(AccessPolicy.CiEditor)
-            .WithDisplayName("Relationships: delete");
+            .RequireAccess(AccessPolicy.CiEditor, TokenScopes.RelationshipsWrite)
+            .WithDisplayName("Relationships: delete")
+            .WithName("deleteRelationship")
+            .Produces(StatusCodes.Status204NoContent)
+            .Problems(StatusCodes.Status404NotFound)
+            .IfMatch("The relationship's ETag, from its last read or save.")
+            .Explain("Ends the relationship; the CIs' histories keep it.");
 
         return api;
     }
 
-    internal sealed record CreateRequest(string? Type, string? From, string? To, string? RedundancyGroup);
+    internal sealed record CreateRequest(string? Type, string? From, string? To, string? RedundancyGroup = null);
 
     /// <summary>The redundancy group to set; absent or empty means none.</summary>
-    internal sealed record ChangeRequest(string? RedundancyGroup);
+    internal sealed record ChangeRequest(string? RedundancyGroup = null);
+
+    /// <summary>Both sections of a CI's relationships, each the first page.</summary>
+    internal sealed record RelationshipSections(RelationshipPage Dependencies, RelationshipPage Dependents);
+
+    /// <summary>The redundancy groups on a CI's relationships as the dependent, for the panel's suggestions.</summary>
+    internal sealed record RedundancyGroupList(IReadOnlyList<RedundancyGroupUse> Groups);
 
     /// <summary>
     /// The tab's sections: without <c>direction</c> the first page of both, each with its total; with <c>direction</c>
@@ -109,16 +153,14 @@ internal static class RelationshipEndpoints
 
         return direction.Length > 0
             ? Results.Ok(await store.SectionAsync(id, direction, limit, after, asOf))
-            : Results.Ok(new
-            {
-                dependencies = await store.SectionAsync(id, RelationshipDirections.Dependencies, limit, null, asOf),
-                dependents = await store.SectionAsync(id, RelationshipDirections.Dependents, limit, null, asOf),
-            });
+            : Results.Ok(new RelationshipSections(
+                await store.SectionAsync(id, RelationshipDirections.Dependencies, limit, null, asOf),
+                await store.SectionAsync(id, RelationshipDirections.Dependents, limit, null, asOf)));
     }
 
     /// <summary>The panel's suggestions: the groups on the CI's relationships as the dependent (DEC-046 item 2). They are for adding, so there is no past.</summary>
     private static async Task<IResult> GroupsAsync(Guid id, HttpContext context, CiStore cis, RelationshipStore store) =>
-        AsOf.RefuseIfAsked(context) ?? (await cis.TypeIdAsync(id) is null ? CiNotFound() : Results.Ok(new { groups = await store.GroupsAsync(id) }));
+        AsOf.RefuseIfAsked(context) ?? (await cis.TypeIdAsync(id) is null ? CiNotFound() : Results.Ok(new RedundancyGroupList(await store.GroupsAsync(id))));
 
     // One relationship is read to change or delete it, so there is no past: a CI's relationships take asOf.
     private static async Task<IResult> GetAsync(Guid id, HttpContext context, RelationshipStore store) =>

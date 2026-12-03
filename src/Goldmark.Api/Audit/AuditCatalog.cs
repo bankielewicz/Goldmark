@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace Goldmark.Api.Audit;
 
 /// <summary>
@@ -79,6 +81,10 @@ internal static class AuditCatalog
         new(AuditActions.RelationshipChanged, "Relationships", "Relationship changed", Succeeded),
         new(AuditActions.RelationshipDeleted, "Relationships", "Relationship deleted", Succeeded),
         new(AuditActions.RelationshipsExported, "Relationships", "Relationships exported", Succeeded),
+
+        new(AuditActions.TokenCreated, "API tokens", "API token created", Succeeded),
+        new(AuditActions.TokenRevoked, "API tokens", "API token revoked", Succeeded),
+        new(AuditActions.TokenUsed, "API tokens", "API token used", Succeeded),
     ];
 
     private static readonly Dictionary<string, AuditActionInfo> ByCode = Actions.ToDictionary(a => a.Code, StringComparer.Ordinal);
@@ -89,4 +95,5 @@ internal static class AuditCatalog
     public static AuditActionInfo Describe(string code) => Find(code) ?? new AuditActionInfo(code, "Other", code, Succeeded);
 }
 
-internal sealed record AuditActionInfo(string Code, string Group, string Label, string Outcome);
+internal sealed record AuditActionInfo(string Code, string Group, string Label,
+    [property: AllowedValues(AuditCatalog.Succeeded, AuditCatalog.Failed, AuditCatalog.Blocked)] string Outcome);

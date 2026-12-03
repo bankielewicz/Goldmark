@@ -5,7 +5,7 @@ slice PR (status, open issues, new gotchas). Decisions and their rationale stay
 in [`DECISIONS.md`](DECISIONS.md); requirements are in [`PRD.md`](PRD.md)
 (draft v0.2; the build plan below supersedes PRD §11, see DEC-021).
 
-**As of 2026-11-18:** slices 1 (PR #1), 2 (PR #14), 2b (PR #17), 2c (PR #22), 3 (PR #24), 4
+**As of 2026-11-30:** slices 1 (PR #1), 2 (PR #14), 2b (PR #17), 2c (PR #22), 3 (PR #24), 4
 (PR #32), 4a (PR #38), 4b (PR #39) and **5 (PR #49)** are merged, with the handoff and docs PRs #11, #13, #16, #21 and #23, and the dependency PRs #28
 (CodeQL action 4.38.3 and a Dependabot group), #29, #44, #50 (React 19.3.1 with React DOM, axe 4.14 and
 Playwright 1.64.1, a Dependabot `react` group) and #51. Slice 3 brought first-run
@@ -17,7 +17,7 @@ and attributes, the CI API, search and each CI's page (DEC-044; merged 2026-10-2
 attributes screen and history for the definitions (DEC-045; merged 2026-10-23). Slice 6 brought relationships, the
 relationship tab and the graph explorer (DEC-046; PR #59, merged 2026-11-18 as `1393c33`). After it, PR #79 put the
 .NET SDK pins back in step (SDK 10.0.404, runtime 10.0.15, DEC-004) and PR #81 took Fluent UI to 9.75.2 (DEC-011,
-DEC-040). **Slice 7**, history and "as of" (approved 2026-11-18), is in progress on `slice/07-history`. Docker Compose is the first distribution, not the target deployment (DEC-030, rule 8).
+DEC-040). Slice 7 brought who changed what from the session, a CI's history and reads "as of" a moment (DEC-047; PR #82, merged 2026-11-22 as `2f28edc`). **Slice 8**, API tokens, the OpenAPI contract and the partial save (approved 2026-11-22, DEC-048), is in review as PR #91 on `slice/08-api-tokens-openapi`. Docker Compose is the first distribution, not the target deployment (DEC-030, rule 8).
 
 ## 1. Slice plan and status
 
@@ -39,8 +39,8 @@ slice with screens needs a design handoff before any UI code (rule 3 below).
 | 5 | **done** (PR #49, merged as `783f526`, DEC-044) | `slice/05-ci-crud` | CI types/attributes metadata (the built-in CI and relationship types, only the attributes the PRD names; the API to add custom attributes, its screen in 5b), CI CRUD API, list/detail UI with retire and restore (retired CIs hidden unless shown; other lifecycle changes in slice 20), deep-link routes (`/ci/{id}`, `/ci/{id}?tab=`, `/search?q=`), `docs/integration/deep-links.md`, friendly not-found for unknown Ids (Dapper and the NFR-SEC-3 gate arrive in slice 3, DEC-038) | US-10; US-11 for CIs; US-53 except `/impact` and alias redirect; search p95 on 25k synthetic CIs | 4, 5 |
 | 5b | **done** (PR #54, merged as `7e9077a`, DEC-045) | `slice/05b-types-admin` | Types & attributes admin screen: custom CI types (add, hide, delete if unused), custom attributes (add, change, delete with typed confirmation), relationship types (built-in listed; custom added, edited, deleted if unused); promoted attributes wait (#53) | Admin can manage CI types, attributes and relationship types through the UI | 14 |
 | 6 | **done** (PR #59, merged as `1393c33`, DEC-046; boards approved 2026-10-25, `docs/design/screens/slice-6/`) | `slice/06-relationships` | Relationships CRUD (several CIs in one Add; deleting ends a relationship, its history keeps it), relationship tab, graph explorer (two walks plus redundancy-group members, many same-type neighbours grouped behind a switch, PNG and CSV export, depth 3); migration 0008 `Relationship.CreatedAt` for "Since" (DEC-046 items 1 to 14). Later: a phrase per direction for relationship types (#57), keyboard selection on the canvas (#58) | US-11 for relationships; US-40 | 5 (tab), 6 |
-| 7 | **in review** (PR #82; approved 2026-11-18; boards approved 2026-11-19, `docs/design/screens/slice-7/`) | `slice/07-history` | `SESSION_CONTEXT` ChangedBy, history tab with diff, `asOf` on reads | US-42/43 | the top bar's As-of control for 4, 5 and 6 (one control, DEC-047 item 10), 5 (History tab) |
-| 8 | pending | `slice/08-api-tokens-openapi` | Scoped hashed API tokens, `spec/openapi/v1.json`, contract tests, Deprecation/Sunset, `docs/integration/api-stability.md`; `/api/v1/health` decision; the CI partial save, PATCH (#48, DEC-044 item 11) | US-06/54; US-50 infrastructure (later UI functions keep parity per rule 7); CI fails on an unreviewed breaking OpenAPI diff; #48 closed | 18 |
+| 7 | **done** (PR #82, merged as `2f28edc`, DEC-047; boards approved 2026-11-19, `docs/design/screens/slice-7/`) | `slice/07-history` | `SESSION_CONTEXT` ChangedBy, history tab with diff, `asOf` on reads | US-42/43 | the top bar's As-of control for 4, 5 and 6 (one control, DEC-047 item 10), 5 (History tab) |
+| 8 | **in review** (PR #91; approved 2026-11-22; boards approved 2026-11-22, `docs/design/screens/slice-8/`; DEC-048) | `slice/08-api-tokens-openapi` | Scoped hashed API tokens, `spec/openapi/v1.json`, contract tests, Deprecation/Sunset, `docs/integration/api-stability.md`; `/api/v1/health` decision; the CI partial save, PATCH (#48, DEC-044 item 11) | US-06/54; US-50 infrastructure (later UI functions keep parity per rule 7); CI fails on an unreviewed breaking OpenAPI diff; #48 closed | 18 |
 | 9 | pending | `slice/09-identity-spec` | `identity-vectors.json`, C# + PowerShell normalization, both suites | All §5.2 vectors pass in both languages | — |
 | 10 | pending | `slice/10-ingest-api` | Ingest API (async batches, parts, idempotency), CiIdentifier matching, change suppression; how a collector ends the relationships it no longer sees, a policy (ServiceNow offers Keep, Delete, Delete relations, Mark absent, Mark retired), and what a person's removal of a discovered relationship means then (GLPI and Lansweeper treat it specially; a research session's note relayed by the owner, 2026-10-24, DEC-046 item 1) | US-20/21; re-ingest → 0 history rows | — |
 | 11 | pending | `slice/11-provenance` | Provenance, precedence, overrides | US-22, FR-RC-3/6 | 5 (badges, override) |
@@ -128,23 +128,96 @@ P1 slices wait until slice 24 ships unless the owner pulls one forward.
    - every new UI function is available through `/api/v1` (US-50; slice 8
      builds the API infrastructure);
    - every new endpoint declares an access policy and is in the
-     authorization enumeration test (M6, from slice 3).
+     authorization enumeration test (M6, from slice 3);
+   - every new or changed endpoint is in `spec/openapi/v1.json`, rewritten by
+     `tools/openapi/update-document.sh` and committed with the change (US-50,
+     from slice 8; rule 9 for a change the breaking-change check names).
 8. **No new Linux- or Docker-only assumptions in application code** (owner,
    DEC-030). Docker Compose is the first distribution; the target is a Windows
    service with a dedicated, shared or availability-group SQL Server and Windows
    authentication. Keep provisioning in `bootstrap-db` (a plain CLI command),
    settings source-agnostic, and checks based on effective rights.
+9. **A change to `/api/v1` is specified in the approved plan, or the PR fails** (owner, 2026-11-30; DEC-048 item
+   12: "In the plan document generated via the /html-plan workflow, the planning agent must specificy the enhancement requirement for the CI check otherwise, the PR is to fail. this prevents the "bull in a china shop" behavior with any developer not following the API architecture documentation that has been approved."). CI compares a PR's API description with `main`'s
+   (`tools/openapi/check-breaking.sh`) and fails on every change it names: a removal, a new required input, a
+   changed type, format or default, a value that may now be null, and a new allowed value in a response too. Such
+   a change passes only with an entry in `spec/openapi/accepted-breaking-changes.json`, and an entry must name
+   where the approved plan (the `/html-plan` document) specifies the change. So when planning a slice, list the
+   changes to the API that the check will name, with their IDs, as requirements of the plan. A named change the
+   plan doesn't specify is brought to the owner; the agent never adds an entry to get past the check.
 
 ## 3. Next slice: notes
 
-Slice **7** (`slice/07-history`, approved 2026-11-18, DEC-047) is **in progress**: the backend and API are built and
+Slice **8** (`slice/08-api-tokens-openapi`, approved 2026-11-22, DEC-048) is **in review** as PR #91. Its boards were
+approved as drawn on 2026-11-22 (`docs/design/screens/slice-8/`, with what was built differently under "As built");
+the design handoff was `tmp/screen-handoff-slice8.md` (git-ignored; rule 3). DEC-048 has the owner's eleven
+decisions and, after them, every choice made without asking with its reason. **Slice 9** (`slice/09-identity-spec`)
+is next and waits for the owner's "APPROVED" (rule 1).
+
+**What slice 8 brought:**
+- **API tokens (US-06):** migration 0010 (`cmdb.ApiToken`, the audit log's actor index); `Tokens/` (a secret shown
+  once and kept as its SHA-256, four scopes, at most 365 days, revoked with its creator's account or Admin role);
+  the scheme `SessionOrToken`; a token as actor in the audit log and as `ChangedBy` (`token:<id>`); the per-token
+  rate limit; screen 18 (`/api-tokens`) and a token named as who on screens 5 and 16.
+- **The partial save (#48):** `PATCH /api/v1/cis/{id}`, a JSON Merge Patch that then runs PUT's path. **#35:** the
+  audit API's `from` and `to` take only full ISO 8601 times.
+- **The contract (US-50, US-54):** `spec/openapi/v1.json`, generated from the endpoints and committed; every test
+  response checked against it; CI failing on a breaking change the owner hasn't accepted; `Deprecation` and
+  `Sunset` as endpoint metadata; `docs/integration/api-stability.md`. CLAUDE.md's "The OpenAPI contract" paragraph
+  says how each piece works.
+- **When you add or change an endpoint:** answer with a named record, give it `WithDisplayName("Area: what")`,
+  `WithName(operationId)` and `Produces<T>()`, declare what the signature can't show (`Problems`, `Headers`,
+  `IfMatch`, `Query`), then run `tools/openapi/update-document.sh` and commit the document's diff with the change.
+  A test that gets a response the document doesn't describe fails with `ContractViolationException`, naming the
+  operation, the status and the rule: fix the API or describe it, never exempt it. A test's own endpoint carries
+  `OutsideTheContract` (`Infrastructure/TestEndpoints.cs` maps one).
+- **When a change must break v1 (rule 9):** `tools/openapi/check-breaking.sh origin/main` prints each change with
+  its ID and the entry to paste. A new value in a list the document gives for a response member (a new token
+  scope, a new history kind) is such a change, so a slice that adds one says so in its plan: slice 13's
+  `ingest:write` is the first. The entry names the plan and is the owner's to approve (rule 6).
+- **The validator and the checker know only the JSON Schema keywords the document uses** and refuse any other by
+  name (the tests' host fails to start checking; the checker exits 2). When a new endpoint needs one (`pattern`,
+  `allOf`…), add it to both (`tools/openapi/Goldmark.OpenApi`, `Schema/` and `Breaking/`) with tests.
+- **Locks (DEC-048 item 8):** anything that touches a token and its creator's account takes the account's row
+  first, under `UPDLOCK, HOLDLOCK`. Two deadlocks of the other order were reproduced and fixed in this slice
+  (creation and a revocation by hand, each against disabling the creator); `ApiTokenTests` shows how to hold one
+  request at a statement and run the other's statements on a second connection.
+- **Three inconsistencies fixed on the owner's word** (DEC-048 item 14): a request the binding can't read is
+  Problem Details `unreadable-request` (`UseGoldmarkUnreadableRequests`); a new token's 201 has `Location`, and
+  `GET /api/v1/tokens/{id}` answers there; `lockedUntil` ends in `Z`. Deferred: the audit log's rows wrapping at
+  1440 px and two differences that are Fluent's own (#87), and dark mode's row hover contrast (#92).
+- **Review round 1 of 2** (the owner's `/code-review` of PR #91, nine findings, each checked against the code
+  first; DEC-048 items 15 to 19, which say which fixes had a test seen to fail first). Fixed: only `Authorization: Bearer sxt_…` makes a token request, so a
+  sign-on proxy's own bearer token leaves a request to its session (`PresentsApiToken`); a token spares the
+  anti-forgery token only on an endpoint that names a scope; the audit log no longer asks for the token list
+  without end when its address holds a token it can't match; Create token and Revoke token no longer claim that
+  nothing happened when the answer was lost; `api-stability.md` says how long a custom date lasts. Kept on the
+  owner's word: a lock leaves its account's tokens working, a custom date counts whole days, the rate limiter
+  runs after authentication. Deferred: #93 and #94. CodeQL's one alert, in the boards' export
+  (`slice-8-boards.html`, its own loader), was dismissed on the owner's word; later slices should commit unpacked
+  board files, as slices 3 to 7 did, since a bundled export brings its loader script with it.
+- **Review round 2 of 2** (planned with `/html-plan`, the owner's answers in DEC-048 item 20): #93 and #94, which
+  round 1 deferred. `DbSession` replaces a connection that broke before the next statement outside a transaction,
+  so a token request whose use couldn't be recorded no longer answers 500; the router keeps the browser's history
+  when the leave dialog holds Back or Forward (each entry it writes holds its place, a held move goes back with
+  `history.go()`, Leave goes the same steps again, never `history.go(0)`), and `useLocation` reads the address the
+  app shows. Codex's stop-time review then found that Leave could go the held steps again from another entry of
+  the same page; now Leave goes them only from the held page's entry and otherwise goes to its address as a new
+  entry. The third browser test in `tokens.spec.ts` checks Back and Forward, two steps at once, a reload, the skip
+  link's `#main` entry and that case.
+- **Tests:** the in-process suite is 1,094 tests (12 skipped); the integration suite is 317 and takes about
+  20 minutes with every response checked. The browser tests gained `web/e2e/tokens.spec.ts` (22 browser tests in all).
+
+### Slice 7 (merged), for reference
+
+Slice **7** (`slice/07-history`, approved 2026-11-18, DEC-047) merged on 2026-11-22 (PR #82): the backend and API are built and
 tested, and the boards were approved on 2026-11-19 (`docs/design/screens/slice-7/`, canvas version
 `1795092518-f2f7`; DEC-047 item 10): one As-of control in the top bar for Search, a CI's page and the Graph
 explorer, an amber banner in a past view, and the CI page's History tab. The design handoff was
 `tmp/screen-handoff-slice7.md` (git-ignored; rule 3). DEC-047 lists the choices made without asking, each with its
 reason, and the owner's two decisions (items 7 and 9: who ended a relationship).
 
-**What slice 7 has so far:**
+**What slice 7 brought:**
 - **Migration 0009:** `cmdb.Ci.ChangedBy` and `cmdb.Relationship.ChangedBy` default to the connection's
   `SESSION_CONTEXT(N'Goldmark.ChangedBy')`; indexes on the two history tables by CI and on the audit log by target.
   It changes no row.
@@ -579,7 +652,7 @@ And for slice 24:
 | #27 TypeScript 7, once typescript-eslint supports it (Dependabot ignores TypeScript majors until then) | any web slice, when supported |
 | #33 audit log: the people list and the count scan the whole log; abandoned requests aren't cancelled (DEC-041 items 6, 7) | 24 |
 | #34 db-init: the audit retention period is range-checked only by `migrate`, after `bootstrap-db` has run (DEC-041 item 7) | 4b (DEC-042 item 1; closed by PR #39) |
-| #35 audit API: `from` and `to` are parsed leniently, not as strict ISO 8601 (DEC-041 item 7) | 8 |
+| #35 audit API: `from` and `to` are parsed leniently, not as strict ISO 8601 (DEC-041 item 7) | 8 (closed by PR #91: DEC-048) |
 | #31 trusted reverse proxies: the audit log's IP address and the sign-in rate limit use the TCP peer, so behind a proxy they show the proxy (DEC-041 item 4) | 24 (DEC-042 item 1) |
 | #25 forgotten passwords: an administrator's reset via link and code; an operator command for the last administrator (DEC-040 item 9) | 4a (DEC-042), PR #38; the command became the recovery setting (item 6) |
 | #36 Windows sign-in (Kerberos) for domain users on the Windows service | 25b (owner, 2026-10-21; DEC-042 item 12) |
@@ -587,7 +660,7 @@ And for slice 24:
 | #40 Windows: a private folder where the service account can't write passes the start check, and the write fails later | 24 (`deferred`, 2026-10-22, PR #39 review round 1; placed by the owner, 2026-10-23, "A. Slice 24") |
 | #41 Windows installer: changing the service account, or the database authentication, on an upgrade (both refused before anything changes until then; the owner plans post-MVP admin settings for database authentication) | P1 settings slice (`deferred`, 2026-10-22, PR #39 review round 1; placed by the owner, 2026-10-23, "A. With post-MVP settings") |
 | #45 search: saved filters per user; #46 column chooser; #47 CSV export of the CI list (screen 4's toolbar) | 20 (owner, 2026-10-23, DEC-044) |
-| #48 CI API: a partial save, `PATCH /api/v1/cis/{id}` with JSON Merge Patch (slice 5's PUT replaces every value) | 8 (owner, 2026-10-23, DEC-044 item 11) |
+| #48 CI API: a partial save, `PATCH /api/v1/cis/{id}` with JSON Merge Patch (slice 5's PUT replaces every value) | 8 (owner, 2026-10-23, DEC-044 item 11; closed by PR #91: DEC-048) |
 | #53 promoted attributes (FR-CM-2): computed column and index, applied by `migrate`, with the Promoted column on screen 14 | unplaced: the first slice that filters on attribute values (owner, 2026-10-23, DEC-045 item 3) |
 | #57 relationship types: a phrase for each direction ("runs on" / "hosts"), on screen 14 and the CI page's tab | the next slice that touches screen 14 (owner, 2026-10-25, DEC-046 item 8) |
 | #58 graph explorer: keyboard selection on the canvas (the table view is the equivalent meanwhile) | unplaced: an accessibility pass (owner, 2026-10-25, DEC-046 item 9) |
@@ -597,6 +670,12 @@ And for slice 24:
 | Dependabot PRs #8 + #10 (`github/codeql-action` init/analyze 4.38.1 → 4.38.3): each fails alone | replaced by PR #28, merged: both bumps and a Dependabot group (owner, 2026-10-20: "A. One combined PR"); close #8 and #10 if still open |
 | Dependabot PR #9: TypeScript 7 (typescript-eslint doesn't support it) and `@types/node` 26 (Node is 24) broke the Web job | closed (owner, 2026-10-20: "A. Close, add ignore rules"); Dependabot ignores both majors; #27 tracks TypeScript 7 |
 | Dependabot PRs #42 (axe 4.14, Playwright 1.64.1) and #43 (React 19.3.1 without React DOM): axe 4.14 enables Label in Name, which the account button failed; React DOM throws error 527 for any other React version. With them, `RightsAtStartTests` raced on fast runners (main red after #44) | replaced by PR #50, merged as `53d65b4` (owner, 2026-10-23, all "A"): both bumps, the `react` Dependabot group, the account button named "AP, Account: …", the test fixed |
+| #80 Dependabot doesn't update the `Dockerfile`'s base images (`ARG` defaults), so the SDK and runtime images fall behind | unplaced (`deferred`, owner, 2026-11-18: "A. Issue to look into") |
+| #87 screens that differ from earlier slices' boards, and table widths beside the navigation; items 8 to 21 are the app-wide differences the slice 8 boards draw too (DEC-048 item 10) | unplaced (`deferred`, owner, 2026-11-20 and 2026-11-23) |
+| #92 dark mode: a table row's hover colour drops a link's contrast to about 3.9:1 (Search, Relationships, the audit log) | unplaced (`deferred`, owner, 2026-11-30, DEC-048 item 14) |
+| #93 a token request ends in 500 when its database connection breaks while its use is recorded | fixed in PR #91, review round 2 (DEC-048 item 20); closes when it merges |
+| #94 Back or Forward held by the leave prompt leaves two extra history entries | fixed in PR #91, review round 2 (DEC-048 item 20); closes when it merges |
+| Dependabot PR #83: the .NET SDK to 11.0.100, a major version (`global.json` and the `Dockerfile`'s SDK image change together, DEC-004) | owner |
 | Licensing (LICENSE, NOTICE, CONTRIBUTING/DCO, CODE_OF_CONDUCT) | owner decision (DEC-001) |
 
 Labels in use: `slice-2` (covers 2, 2b and 2c), `deferred`.
@@ -874,6 +953,17 @@ Labels in use: `slice-2` (covers 2, 2b and 2c), `deferred`.
   `git branch -f`, `git rebase --onto origin/main <its commit>`, and its branch reset to its origin.
   Check `git branch --show-current` before every commit when another session may share the folder,
   or give each session its own worktree (`git worktree add`).
+- **Keep a worktree on disk, not under `/tmp`** (slices 7 and 8). On the owner's WSL `/tmp` is held in memory and
+  was emptied twice by a restart: each time the worktrees there went, with their logs and every uncommitted edit.
+  Commits survive (they are in the main checkout's `.git`); nothing else does. Slice 8's worktrees are in
+  `~/Projects/CMDB-worktrees/`. Commit work in progress locally before waiting on anything (a `wip:` commit,
+  squashed before the push). Edits lost that way were made by tool calls, so they are still in the session's
+  transcript and can be replayed in order onto the commit they started from: slice 8's OpenAPI work came back
+  like that, 138 edits with none missed. `git worktree move` can't cross from `/tmp` to a disk: remove the clean
+  worktree and add it again.
+- **Don't rebuild a worktree while its tests run** (slice 8): `dotnet test --no-build` runs the binaries a build
+  would replace. The integration suite takes about 19 minutes; write tests or docs meanwhile, or build in another
+  worktree.
 
 ## 6. References
 

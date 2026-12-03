@@ -14,6 +14,13 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Goldmark.Api\Goldmark.Api.csproj" />
+    <!-- Every response a test gets is checked against spec/openapi/v1.json (DEC-048 item 2). -->
+    <ProjectReference Include="..\..\tools\openapi\Goldmark.OpenApi\Goldmark.OpenApi.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The check of every response against spec/openapi/v1.json, the same code in both test projects. -->
+    <Compile Include="..\Shared\ContractValidation.cs" Link="Infrastructure\ContractValidation.cs" />
   </ItemGroup>
 
   <ItemGroup>

@@ -206,7 +206,8 @@ export function useWide(): boolean {
 }
 
 /**
- * The app shell for signed-in screens (DEC-039; slice 3's sparse nav: only the screens that exist).
+ * The app shell for signed-in screens (DEC-039; slice 3's sparse nav: only the screens that exist; slice 8 adds the
+ * Integration group for Admins).
  * NavDrawer inline at 1100 px and wider, an icon rail with an overlay drawer below; top bar with the
  * CI search (slice 5: a box, or below 1100 px a button opening it in a Popover; not on /search, which has
  * its own), the As-of control (slice 7, DEC-047 item 10), the theme toggle and the account menu; a skip link to
@@ -265,6 +266,15 @@ export function AppShell({ children }: { children: ReactNode }) {
     },
     ...(isAdmin(user)
       ? [
+          // Slice 8 (screen 18): the Integration group, between Inventory and Administration, for Admins only; it
+          // holds API tokens alone until the other Integration screens are built.
+          {
+            value: 'tokens',
+            label: 'API tokens',
+            group: 'Integration',
+            path: '/api-tokens',
+            icon: <KeyRegular />,
+          },
           // Slice 5b (screen 14): first in the group, Admin only.
           {
             value: 'types',
@@ -328,7 +338,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {...(type === 'inline' ? { className: styles.inlineNav } : {})}
     >
       <NavDrawerBody>
-        {['Overview', 'Inventory', 'Administration'].map((group) => {
+        {['Overview', 'Inventory', 'Integration', 'Administration'].map((group) => {
           const items = entries.filter((entry) => entry.group === group);
           return items.length === 0 ? null : (
             <div key={group}>

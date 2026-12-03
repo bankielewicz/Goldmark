@@ -199,21 +199,28 @@ export function PageHeading({ children, focusKey }: { children: ReactNode; focus
   );
 }
 
-/** A server or network error: what happened, Retry, and a Reference ID matching the server log. */
+/**
+ * A server or network error: what happened, Retry, and a Reference ID matching the server log. It takes the focus when
+ * it appears; with `keepFocus` the focus stays where it is (a side panel's Close) and the bar is an alert instead.
+ */
 export function ErrorBar({
   error,
   onRetry,
   message,
+  keepFocus = false,
 }: {
   error: ApiError;
   onRetry?: () => void;
   message?: string | undefined;
+  keepFocus?: boolean;
 }) {
   const styles = useStyles();
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => ref.current?.focus(), [error]);
+  useEffect(() => {
+    if (!keepFocus) ref.current?.focus();
+  }, [error, keepFocus]);
   return (
-    <div ref={ref} tabIndex={-1}>
+    <div ref={ref} {...(keepFocus ? { role: 'alert' } : { tabIndex: -1 })}>
       <MessageBar intent="error">
         <MessageBarBody>
           {message ??

@@ -1,6 +1,7 @@
 import { Spinner, makeStyles, tokens } from '@fluentui/react-components';
 import { useEffect } from 'react';
 
+import { ApiTokensPage } from './pages/ApiTokensPage';
 import { AuditPage } from './pages/AuditPage';
 import { CiPage } from './pages/CiPage';
 import { EnrolmentPage } from './pages/EnrolmentPage';
@@ -44,8 +45,9 @@ function Redirect({ to }: { to: string }) {
 /**
  * The routes (DEC-040: an in-repo router). Unauthenticated: /sign-in, /setup, /invite, /reset and
  * /password-reset (their token in the URL fragment). Signed in, inside the app shell: /, /search and /ci/{id} (slice 5,
- * US-53's stable deep links: docs/integration/deep-links.md), /graph (slice 6), /types and /users (Admin only), /audit (Admin and
- * Auditor) and /account/two-factor. Anything else signed in is "not found"; signed out, it leads to sign-in and back afterwards.
+ * US-53's stable deep links: docs/integration/deep-links.md), /graph (slice 6), /types and /users (Admin only), /api-tokens (slice
+ * 8, Admin only), /audit (Admin and Auditor) and /account/two-factor. Anything else signed in is "not found"; signed out, it leads
+ * to sign-in and back afterwards.
  */
 export function App() {
   const styles = useStyles();
@@ -104,6 +106,12 @@ export function App() {
       <UsersPage />
     ) : (
       <ForbiddenPage title="Users & roles" crumbs={[{ label: 'Administration' }, { label: 'Users & roles' }]} />
+    );
+  } else if (pathname === '/api-tokens') {
+    page = isAdmin(session.user) ? (
+      <ApiTokensPage />
+    ) : (
+      <ForbiddenPage title="API tokens" crumbs={[{ label: 'Integration' }, { label: 'API tokens' }]} />
     );
   } else if (pathname === '/audit') {
     page = canReadAudit(session.user) ? (

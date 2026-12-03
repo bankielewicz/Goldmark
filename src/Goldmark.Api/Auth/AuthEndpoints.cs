@@ -1,4 +1,6 @@
+using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
+using System.Text.Json.Serialization;
 using Goldmark.Api.Audit;
 using Goldmark.Api.Data;
 using Goldmark.Api.Hosting;
@@ -25,43 +27,72 @@ internal static class AuthEndpoints
 
         // Two parameters on purpose: a lambda taking only HttpContext binds as a RequestDelegate and its result is dropped.
         auth.MapGet("/antiforgery", async (HttpContext context, IAntiforgery antiforgery) =>
-                Results.Ok(new { token = (await ApiAntiforgery.IssueAsync(context, antiforgery)).RequestToken }))
+                Results.Ok(new AntiforgeryToken((await ApiAntiforgery.IssueAsync(context, antiforgery)).RequestToken!)))
             .AllowAnonymousByDesign("The SPA needs an anti-forgery token before it can sign in; the token is bound to the caller.")
-            .WithDisplayName("Auth: anti-forgery token");
+            .WithDisplayName("Auth: anti-forgery token")
+            .WithName("getAntiforgeryToken")
+            .Produces<AntiforgeryToken>()
+            .Explain("A token for the X-Goldmark-Antiforgery header, bound to the caller's session (or to no one before sign-in); the response also sets its cookie.");
 
         auth.MapGet("/session", SessionAsync)
             .AllowAnonymousByDesign("The SPA must know whether to show sign-in or setup; returns only the caller's own state.")
-            .WithDisplayName("Auth: session");
+            .WithDisplayName("Auth: session")
+            .WithName("getSession")
+            .Produces<SessionState>();
 
         auth.MapPost("/sign-in", SignInAsync)
             .AllowAnonymousByDesign("Sign-in step 1 (password); rate limited per client address.")
             .RequireRateLimiting(RateLimits.Credentials)
-            .WithDisplayName("Auth: sign in");
+            .WithDisplayName("Auth: sign in")
+            .WithName("signIn")
+            .Produces<SignInStep>()
+            .Problems(StatusCodes.Status401Unauthorized, StatusCodes.Status403Forbidden);
 
         auth.MapPost("/sign-in/two-factor", SecondFactorAsync)
             .RequireAccess(AccessPolicy.TwoFactorPending)
             .WithMetadata(new StartsNewSession())
             .RequireRateLimiting(RateLimits.Credentials)
-            .WithDisplayName("Auth: sign in, second factor");
+            .WithDisplayName("Auth: sign in, second factor")
+            .WithName("signInSecondFactor")
+            .Produces<SignedIn>();
 
         auth.MapPost("/sign-out", SignOutAsync)
             .RequireAccess(AccessPolicy.SignedIn)
-            .WithDisplayName("Auth: sign out");
+            .WithDisplayName("Auth: sign out")
+            .WithName("signOut")
+            .Produces(StatusCodes.Status204NoContent);
 
         return auth;
     }
 
     internal sealed record SignInRequest(string? UserName, string? Password);
 
-    internal sealed record SecondFactorRequest(string? Code, string? RecoveryCode);
+    /// <summary>The second factor: an authenticator code, or else a recovery code.</summary>
+    internal sealed record SecondFactorRequest(string? Code = null, string? RecoveryCode = null);
 
-    internal sealed record SessionUser(Guid Id, string UserName, string DisplayName, IReadOnlyList<string> Roles);
+    internal sealed record SessionUser(Guid Id, string UserName, string DisplayName,
+        [property: AllowedValues(Roles.Admin, Roles.Editor, Roles.Viewer, Roles.Auditor)] IReadOnlyList<string> Roles);
+
+    internal sealed record AntiforgeryToken(string Token);
+
+    /// <summary>Whether Goldmark is set up (<c>unknown</c> until the database has answered since start), and who is signed in.</summary>
+    internal sealed record SessionState([property: AllowedValues("unknown", "required", "complete")] string Setup, SessionUser? User);
+
+    /// <summary>The password was right: the second factor is next.</summary>
+    internal sealed record SignInStep([property: AllowedValues("two-factor")] string Next);
+
+    /// <summary>
+    /// Signed in. <c>next</c> is <c>new-authenticator</c> when a recovery code signed in because the authenticator's key can't
+    /// be read any more: setting up a new one comes first.
+    /// </summary>
+    internal sealed record SignedIn(SessionUser User,
+        [property: AllowedValues("new-authenticator"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Next = null);
 
     private static async Task<IResult> SessionAsync(HttpContext context, SetupState setup)
     {
         var session = await context.AuthenticateAsync(AuthSchemes.Session);
         var user = session.Succeeded ? Describe(session.Principal) : null;
-        return Results.Ok(new { setup = setup.Status.ToString().ToLowerInvariant(), user });
+        return Results.Ok(new SessionState(setup.Status.ToString().ToLowerInvariant(), user));
     }
 
     private static async Task<IResult> SignInAsync(SignInRequest request, HttpContext context, GoldmarkUserManager users,
@@ -135,7 +166,7 @@ internal static class AuthEndpoints
         pending.AddClaim(new Claim(ClaimTypes.NameIdentifier, user.Id.ToString("D")));
         pending.AddClaim(new Claim(GoldmarkClaims.SecurityStamp, user.SecurityStamp));
         await context.SignInAsync(AuthSchemes.TwoFactor, new ClaimsPrincipal(pending));
-        return Results.Ok(new { next = "two-factor" });
+        return Results.Ok(new SignInStep("two-factor"));
     }
 
     private static async Task<IResult> SecondFactorAsync(SecondFactorRequest request, HttpContext context, GoldmarkUserManager users,
@@ -199,10 +230,10 @@ internal static class AuthEndpoints
             // confirming both, so the person does not need a second recovery code.
             await new EnrolmentState(EnrolmentKind.ChangeAuthenticator, user.Id, SecurityStamp: user.SecurityStamp, PasswordVerified: true)
                 .SaveAsync(context);
-            return Results.Ok(new { user = signedIn, next = "new-authenticator" });
+            return Results.Ok(new SignedIn(signedIn!, "new-authenticator"));
         }
 
-        return Results.Ok(new { user = signedIn });
+        return Results.Ok(new SignedIn(signedIn!));
     }
 
     private static async Task<IResult> SignOutAsync(HttpContext context, DbSession db, AuditTrail audit)

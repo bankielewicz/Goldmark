@@ -1,12 +1,14 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Goldmark.Api.Data;
 
 namespace Goldmark.Api.Audit;
 
 /// <summary>
 /// The audit log's filters, from the query string (screen 16; US-07). Every value is validated before it
-/// reaches SQL or the export's audit entry: times are ISO 8601, people are ids, actions come from
+/// reaches SQL or the export's audit entry: times are ISO 8601, people are ids (an API token is
+/// <c>token:{id}</c>, since slice 8), actions come from
 /// <see cref="AuditCatalog"/>, and an IP address prefix holds only hexadecimal digits, dots and colons,
 /// so it can never carry a LIKE wildcard or free text. <c>target</c> is a person's id, or what else an
 /// entry can be about: <c>ci:{id}</c>, <c>type:{number}</c>, <c>relationship-type:{number}</c> (slice 5b),
@@ -66,6 +68,11 @@ internal sealed partial record AuditQuery(
             else if (Guid.TryParseExact(actor, "D", out var id))
             {
                 (actorType, actorId) = (AuditActorTypes.User, id);
+            }
+            else if (ActingPrincipal.TokenOf(actor) is { } token)
+            {
+                // An API token, written as its ChangedBy is (DEC-048; screen 18's "Open in audit log").
+                (actorType, actorId) = (AuditActorTypes.Token, token);
             }
             else
             {
@@ -162,7 +169,7 @@ internal sealed partial record AuditQuery(
 
         if (ActorId is { } actorId)
         {
-            filters["actor"] = actorId;
+            filters["actor"] = ActorType == AuditActorTypes.Token ? ActingPrincipal.ForToken(actorId) : actorId;
         }
         else if (ActorType is { } actorType)
         {
@@ -196,6 +203,10 @@ internal sealed partial record AuditQuery(
     private static string? Single(IQueryCollection query, string name) =>
         query.TryGetValue(name, out var values) && values.Count > 0 && !string.IsNullOrEmpty(values[^1]) ? values[^1] : null;
 
+    /// <summary>
+    /// A full ISO 8601 date and time (#35; DEC-048): seconds optional, at most seven decimals, and <c>Z</c> or an offset,
+    /// as UTC from 2000 to 9998. A date alone or a time without a zone would be read differently by each client.
+    /// </summary>
     private static DateTimeOffset? Time(IQueryCollection query, string name, Dictionary<string, string[]> errors)
     {
         if (Single(query, name) is not { } text)
@@ -203,7 +214,9 @@ internal sealed partial record AuditQuery(
             return null;
         }
 
-        if (DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var time)
+        if (TimePattern().IsMatch(text)
+            && DateTimeOffset.TryParseExact(text, TimeFormats, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+                out var time)
             && time.Year is >= 2000 and <= 9998)
         {
             return time;
@@ -213,12 +226,23 @@ internal sealed partial record AuditQuery(
         return null;
     }
 
+    private static readonly string[] TimeFormats =
+    [
+        "yyyy-MM-dd'T'HH:mm'Z'", "yyyy-MM-dd'T'HH:mm:ss'Z'", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'",
+        "yyyy-MM-dd'T'HH:mmzzz", "yyyy-MM-dd'T'HH:mm:sszzz", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFzzz",
+    ];
+
     private static IResult Problem(Dictionary<string, string[]> errors) =>
         Results.ValidationProblem(errors, title: "Some values are not valid.", extensions: new Dictionary<string, object?> { ["code"] = "validation" });
 
     // \z, not $: in .NET, $ also matches before a final newline.
     [GeneratedRegex(@"^[0-9A-Fa-f.:]{1,45}\z", RegexOptions.CultureInvariant)]
     private static partial Regex IpPrefixPattern();
+
+    // The formats' shape, which they alone don't hold to: a decimal point needs a digit after it, and [0-9], not \d,
+    // which matches every script's digits.
+    [GeneratedRegex(@"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]{1,7})?)?(Z|[+-][0-9]{2}:[0-9]{2})\z", RegexOptions.CultureInvariant)]
+    private static partial Regex TimePattern();
 }
 
 /// <summary>The actor types <see cref="AuditActor"/> writes.</summary>
@@ -227,6 +251,9 @@ internal static class AuditActorTypes
     public const string User = "User";
     public const string System = "System";
     public const string Anonymous = "Anonymous";
+
+    /// <summary>An API token acting as itself (DEC-048); its ID is the actor's.</summary>
+    public const string Token = "Token";
 }
 
 /// <summary>What an entry is about, for the <c>target</c> filter: a person, a CI or a relationship by id, a CI type or a relationship type by number.</summary>

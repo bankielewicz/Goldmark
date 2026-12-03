@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Text;
 using Goldmark.Api.Auth;
 using Goldmark.Api.Data;
@@ -10,7 +11,7 @@ internal sealed record UserSummary(
     Guid Id,
     string UserName,
     string DisplayName,
-    IReadOnlyList<string> Roles,
+    [property: AllowedValues(Roles.Admin, Roles.Editor, Roles.Viewer, Roles.Auditor)] IReadOnlyList<string> Roles,
     bool TwoFactorEnrolled,
     UserAccountState Account,
     DateTime? LastSignInAt,
@@ -23,13 +24,22 @@ internal sealed record UserSummary(
 /// invitation or reset link; <c>PasswordResetPending</c>: an administrator reset the password and the
 /// person has not chosen a new one yet (DEC-042).
 /// </summary>
-internal sealed record UserAccountState(string State, DateTimeOffset? LockedUntil, OpenLink? Link, bool PasswordResetPending);
+internal sealed record UserAccountState(
+    [property: AllowedValues("active", "locked", "disabled", "invitation-pending", "invitation-expired")] string State,
+    DateTime? LockedUntil,
+    OpenLink? Link,
+    bool PasswordResetPending);
 
 /// <summary>
 /// An open link: its purpose (invitation, two-factor-reset, password-reset, combined-reset), when it (or,
 /// awaiting approval, the request) ends, and under dual control who asked for it (DEC-042).
 /// </summary>
-internal sealed record OpenLink(string Purpose, DateTime ExpiresAt, bool Expired, bool AwaitingApproval, LinkRequester? RequestedBy);
+internal sealed record OpenLink(
+    [property: AllowedValues("invitation", "two-factor-reset", "password-reset", "combined-reset")] string Purpose,
+    DateTime ExpiresAt,
+    bool Expired,
+    bool AwaitingApproval,
+    LinkRequester? RequestedBy);
 
 /// <summary>The Admin who asked for a link under dual control, and when (DEC-042).</summary>
 internal sealed record LinkRequester(Guid Id, string DisplayName, DateTime AskedAt);
@@ -71,7 +81,8 @@ internal sealed class UserDirectory(DbSession db, TimeProvider time)
 
     /// <summary>
     /// Enabled people holding Admin, read with update locks held to the end of the caller's
-    /// serializable transaction, so two administrators cannot both remove the last Admin.
+    /// serializable transaction, so two administrators cannot both remove the last Admin. A new API
+    /// token's check of its creator queues on the same lock (<see cref="IsEnabledAdministratorAsync"/>).
     /// </summary>
     public Task<int> CountEnabledAdministratorsAsync() =>
         db.ExecuteScalarAsync<int>("""
@@ -80,6 +91,23 @@ internal sealed class UserDirectory(DbSession db, TimeProvider time)
             JOIN cmdb.UserAccount AS u WITH (UPDLOCK, HOLDLOCK) ON u.Id = r.UserId
             WHERE r.Role = 'Admin' AND u.IsDisabled = 0 AND u.PasswordHash IS NOT NULL;
             """);
+
+    /// <summary>
+    /// Whether the person is an enabled Admin, read under locks held to the end of the caller's transaction:
+    /// first their account row, under the update lock that <see cref="CountEnabledAdministratorsAsync"/> takes
+    /// before a change disables an enabled Admin or takes Admin from an enabled person, then, if it is enabled,
+    /// their Admin role. Such a change has committed and the caller sees it, or waits for the caller to commit
+    /// (an API token dies with its creator's account or Admin role, DEC-048 item 8). The caller holds nothing
+    /// the change needs while it waits: a role read first could be the row the change is deleting, and a
+    /// single join leaves that order to the optimizer.
+    /// </summary>
+    public Task<bool> IsEnabledAdministratorAsync(Guid id) =>
+        db.ExecuteScalarAsync<bool>("""
+            IF EXISTS (SELECT 1 FROM cmdb.UserAccount WITH (UPDLOCK, HOLDLOCK) WHERE Id = @id AND IsDisabled = 0)
+                SELECT CAST(COUNT(*) AS bit) FROM cmdb.UserRole WITH (HOLDLOCK) WHERE UserId = @id AND Role = 'Admin';
+            ELSE
+                SELECT CAST(0 AS bit);
+            """, new { id });
 
     /// <summary>
     /// Administrators who could approve a request about <paramref name="target"/> asked by
@@ -146,7 +174,7 @@ internal sealed class UserDirectory(DbSession db, TimeProvider time)
             { LockoutEnd: { } end } when end > now => "locked",
             _ => "active",
         };
-        var lockedUntil = state == "locked" && row.LockoutEnd != DateTimeOffset.MaxValue ? row.LockoutEnd : null;
+        var lockedUntil = state == "locked" && row.LockoutEnd != DateTimeOffset.MaxValue ? row.LockoutEnd?.UtcDateTime : null;
         var roles = (row.Roles ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries);
         return new UserSummary(row.Id, row.UserName, row.DisplayName, [.. Roles.ForPeople.Where(r => roles.Contains(r, StringComparer.Ordinal))],
             row.TwoFactorEnrolled, new UserAccountState(state, lockedUntil, link, row.PasswordResetPending), row.LastSignInAt, row.CreatedAt,

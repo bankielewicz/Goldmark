@@ -28,6 +28,8 @@ const useStyles = makeStyles({
   },
   actions: { display: 'flex', gap: tokens.spacingHorizontalS, flexWrap: 'wrap' },
   titleGroup: { display: 'flex', alignItems: 'center', gap: tokens.spacingHorizontalM, flexWrap: 'wrap', minWidth: 0 },
+  heading: { display: 'flex', flexDirection: 'column', gap: tokens.spacingVerticalXS },
+  description: { margin: 0, maxWidth: '760px', color: tokens.colorNeutralForeground2 },
 });
 
 export interface Crumb {
@@ -57,18 +59,23 @@ export function PageCrumbs({ crumbs }: { crumbs: Crumb[] }) {
   );
 }
 
-/** Breadcrumb, h1 (focused when the page opens, so the change is announced), badges beside it and the page's actions. */
+/**
+ * Breadcrumb, h1 (focused when the page opens, so the change is announced), badges beside it and the page's actions;
+ * a description, when there is one, under the title.
+ */
 export function PageHeader({
   crumbs,
   title,
   actions,
   badges,
+  description,
   titleClassName,
 }: {
   crumbs: Crumb[];
   title: string;
   actions?: ReactNode;
   badges?: ReactNode;
+  description?: ReactNode;
   titleClassName?: string;
 }) {
   const styles = useStyles();
@@ -76,22 +83,32 @@ export function PageHeader({
   useEffect(() => {
     heading.current?.focus();
   }, [title]);
+  const top = (
+    <div className={styles.top}>
+      <div className={styles.titleGroup}>
+        <h1 ref={heading} tabIndex={-1} className={mergeClasses(styles.title, titleClassName)}>
+          {title}
+        </h1>
+        {badges}
+      </div>
+      {actions ? (
+        <div role="toolbar" aria-label="Page actions" className={styles.actions}>
+          {actions}
+        </div>
+      ) : null}
+    </div>
+  );
   return (
     <>
       <PageCrumbs crumbs={crumbs} />
-      <div className={styles.top}>
-        <div className={styles.titleGroup}>
-          <h1 ref={heading} tabIndex={-1} className={mergeClasses(styles.title, titleClassName)}>
-            {title}
-          </h1>
-          {badges}
+      {description ? (
+        <div className={styles.heading}>
+          {top}
+          <p className={styles.description}>{description}</p>
         </div>
-        {actions ? (
-          <div role="toolbar" aria-label="Page actions" className={styles.actions}>
-            {actions}
-          </div>
-        ) : null}
-      </div>
+      ) : (
+        top
+      )}
     </>
   );
 }

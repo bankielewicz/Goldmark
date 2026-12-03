@@ -14,6 +14,11 @@ internal static class AsOf
 {
     public const string Parameter = "asOf";
 
+    /// <summary>The parameter as the OpenAPI document declares it on the reads that take it.</summary>
+    public static readonly ApiQueryParameter Query = new(Parameter,
+        "A past moment to read as of, in UTC with `Z` (`2026-11-05T14:30:00Z`; a history entry's `at` shows that version); " +
+        "400 `InvalidTime`, or `FutureTime` ahead of the database's clock. Left out: now.", ApiSchemas.Moment());
+
     /// <summary>Opens a query that reads the past: the moment, as SQL Server's own type (see <see cref="CiStore"/> on DateTime parameters).</summary>
     public const string Declare = "DECLARE @at datetime2(7) = CONVERT(datetime2(7), @asOf, 126);\n";
 

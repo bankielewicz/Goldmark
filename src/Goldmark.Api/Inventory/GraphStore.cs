@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Text.Json;
 using Goldmark.Api.Data;
@@ -5,7 +6,8 @@ using Goldmark.Api.Data;
 namespace Goldmark.Api.Inventory;
 
 /// <summary>A CI on screen 6. <c>Grouped</c>: reached only as a member of a group, so the graph draws its group instead.</summary>
-internal sealed record GraphNode(Guid Id, string Name, string Type, string LifecycleState, int Hops, bool Grouped);
+internal sealed record GraphNode(Guid Id, string Name, string Type,
+    [property: AllowedValues(LifecycleStates.Active, LifecycleStates.Retired)] string LifecycleState, int Hops, bool Grouped);
 
 /// <summary>A relationship on screen 6: its hops are its farther end's; <c>Group</c> names the group it leads into, if any.</summary>
 internal sealed record GraphRelationship(Guid Id, string Type, Guid From, Guid To, string? RedundancyGroup, int Hops, string? Group);
@@ -14,15 +16,17 @@ internal sealed record GraphRelationship(Guid Id, string Type, Guid From, Guid T
 /// More than <see cref="GraphQuery.GroupAbove"/> neighbours of one CI (<c>Hub</c>) sharing the walk's direction, the
 /// relationship type and the CI type, drawn as one counted node (DEC-046 item 5); the walk doesn't go past them.
 /// </summary>
-internal sealed record GraphGroup(string Id, Guid Hub, string Direction, string RelationshipType, string CiType, int Hops, int Count,
-    IReadOnlyList<Guid> Members);
+internal sealed record GraphGroup(string Id, Guid Hub,
+    [property: AllowedValues(RelationshipDirections.Dependencies, RelationshipDirections.Dependents)] string Direction, string RelationshipType,
+    string CiType, int Hops, int Count, IReadOnlyList<Guid> Members);
 
 /// <summary>
 /// Screen 6's graph (US-40; DEC-046 items 4 and 5): every CI and relationship the table view lists, the groups,
 /// how many things the graph draws at each hop (a CI drawn on its own, or a group, counts one; index 0 is the focus
 /// CI), and whether the walk stopped at <see cref="GraphStore.MaxRelationships"/> before the depth asked for.
 /// </summary>
-internal sealed record GraphResult(Guid Focus, int Depth, string Direction, IReadOnlyList<GraphNode> Nodes,
+internal sealed record GraphResult(Guid Focus, int Depth,
+    [property: AllowedValues(GraphQuery.Both, RelationshipDirections.Dependencies, RelationshipDirections.Dependents)] string Direction, IReadOnlyList<GraphNode> Nodes,
     IReadOnlyList<GraphRelationship> Relationships, IReadOnlyList<GraphGroup> Groups, IReadOnlyList<int> CountsByHop, bool Truncated);
 
 /// <summary>

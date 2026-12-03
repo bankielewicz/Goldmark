@@ -4,6 +4,7 @@ using Goldmark.Api.Auth;
 using Goldmark.Api.Data;
 using Goldmark.Api.Hosting;
 using Goldmark.Api.Security;
+using Goldmark.Api.Tokens;
 using Microsoft.AspNetCore.Identity;
 
 namespace Goldmark.Api.Users;
@@ -17,7 +18,8 @@ namespace Goldmark.Api.Users;
 /// changed them. Dual control (DEC-042): an invitation, or a password-and-two-factor reset, asked for
 /// while another Admin could approve it gives the one who asks the link only; another Admin approves
 /// and gets the code. No link alone ever yields an Admin session: the password-and-two-factor reset is
-/// never for an Admin, and Admin is not added while one is open.
+/// never for an Admin, and Admin is not added while one is open. Disabling a person, or removing their
+/// Admin role, revokes every active API token they created, in the same transaction (DEC-048).
 /// </summary>
 internal static class UserEndpoints
 {
@@ -25,87 +27,158 @@ internal static class UserEndpoints
     {
         var users = api.MapGroup("/users");
 
-        api.MapGet("/users", async (UserDirectory directory) => Results.Ok(new { users = await directory.ListAsync() }))
+        api.MapGet("/users", async (UserDirectory directory) => Results.Ok(new UserList(await directory.ListAsync())))
             .RequireAccess(AccessPolicy.Admin)
-            .WithDisplayName("Users: list");
+            .WithDisplayName("Users: list")
+            .WithName("listUsers")
+            .Produces<UserList>();
 
         users.MapGet("/export", async (UserDirectory directory, TimeProvider time) =>
                 Results.File(Csv.Utf8WithBom(UserDirectory.ToCsv(await directory.ListAsync())), "text/csv; charset=utf-8",
                     $"goldmark-users-{time.GetUtcNow():yyyyMMdd}.csv"))
             .RequireAccess(AccessPolicy.Admin)
-            .WithDisplayName("Users: export CSV");
+            .WithDisplayName("Users: export CSV")
+            .WithName("exportUsers")
+            .Produces<string>(StatusCodes.Status200OK, "text/csv")
+            .Headers(ApiHeaders.Attachment("users"));
 
         users.MapGet("/{id:guid}", GetAsync)
             .RequireAccess(AccessPolicy.Admin)
-            .WithDisplayName("Users: get");
+            .WithDisplayName("Users: get")
+            .WithName("getUser")
+            .Produces<UserSummary>()
+            .Problems(StatusCodes.Status404NotFound)
+            .Headers(ApiHeaders.ETag(StatusCodes.Status200OK, "user"));
 
         api.MapPost("/users", CreateAsync)
             .RequireAccess(AccessPolicy.Admin)
-            .WithDisplayName("Users: invite");
+            .WithDisplayName("Users: invite")
+            .WithName("inviteUser")
+            .Produces<UserWithLink>(StatusCodes.Status201Created)
+            .Problems(StatusCodes.Status409Conflict)
+            .Headers(ApiHeaders.Location(StatusCodes.Status201Created, "user"))
+            .Explain("Creates the account and its invitation link. Under dual control (another Admin could approve) the link comes " +
+                "without its code, which the approving Admin gets (DEC-042).");
 
         users.MapPut("/{id:guid}/roles", SetRolesAsync)
             .RequireAccess(AccessPolicy.Admin)
-            .WithDisplayName("Users: set roles");
+            .WithDisplayName("Users: set roles")
+            .WithName("setUserRoles")
+            .Produces<UserSummary>()
+            .Problems(StatusCodes.Status404NotFound, StatusCodes.Status409Conflict)
+            .IfMatch("The user's ETag, from GET /api/v1/users/{id}.")
+            .Headers(ApiHeaders.ETag(StatusCodes.Status200OK, "user"));
 
         users.MapPost("/{id:guid}/lock", (Guid id, HttpContext context, IServiceProvider services) => ChangeAsync(id, context, services, Change.Lock))
             .RequireAccess(AccessPolicy.Admin)
-            .WithDisplayName("Users: lock");
+            .WithDisplayName("Users: lock")
+            .WithName("lockUser")
+            .AsAccountChange();
 
         users.MapPost("/{id:guid}/unlock", (Guid id, HttpContext context, IServiceProvider services) => ChangeAsync(id, context, services, Change.Unlock))
             .RequireAccess(AccessPolicy.Admin)
-            .WithDisplayName("Users: unlock");
+            .WithDisplayName("Users: unlock")
+            .WithName("unlockUser")
+            .AsAccountChange();
 
         users.MapPost("/{id:guid}/disable", (Guid id, HttpContext context, IServiceProvider services) => ChangeAsync(id, context, services, Change.Disable))
             .RequireAccess(AccessPolicy.Admin)
-            .WithDisplayName("Users: disable");
+            .WithDisplayName("Users: disable")
+            .WithName("disableUser")
+            .AsAccountChange();
 
         users.MapPost("/{id:guid}/enable", (Guid id, HttpContext context, IServiceProvider services) => ChangeAsync(id, context, services, Change.Enable))
             .RequireAccess(AccessPolicy.Admin)
-            .WithDisplayName("Users: enable");
+            .WithDisplayName("Users: enable")
+            .WithName("enableUser")
+            .AsAccountChange();
 
         users.MapPost("/{id:guid}/two-factor-reset", ResetTwoFactorAsync)
             .RequireAccess(AccessPolicy.Admin)
-            .WithDisplayName("Users: reset two-factor");
+            .WithDisplayName("Users: reset two-factor")
+            .WithName("resetUserTwoFactor")
+            .Produces<UserWithIssuedLink>()
+            .Problems(StatusCodes.Status404NotFound, StatusCodes.Status409Conflict);
 
         users.MapPost("/{id:guid}/invitation", ReissueInvitationAsync)
             .RequireAccess(AccessPolicy.Admin)
-            .WithDisplayName("Users: new invitation link");
+            .WithDisplayName("Users: new invitation link")
+            .WithName("reissueInvitation")
+            .Produces<UserWithLink>()
+            .Problems(StatusCodes.Status404NotFound, StatusCodes.Status409Conflict);
 
         users.MapDelete("/{id:guid}/invitation", RevokeInvitationAsync)
             .RequireAccess(AccessPolicy.Admin)
-            .WithDisplayName("Users: revoke invitation");
+            .WithDisplayName("Users: revoke invitation")
+            .WithName("revokeInvitation")
+            .Produces(StatusCodes.Status204NoContent)
+            .Problems(StatusCodes.Status404NotFound, StatusCodes.Status409Conflict);
 
         users.MapPost("/{id:guid}/password-reset", ResetPasswordAsync)
             .RequireAccess(AccessPolicy.Admin)
-            .WithDisplayName("Users: reset password");
+            .WithDisplayName("Users: reset password")
+            .WithName("resetUserPassword")
+            .Produces<UserWithLink>()
+            .Problems(StatusCodes.Status404NotFound, StatusCodes.Status409Conflict, StatusCodes.Status412PreconditionFailed);
 
         users.MapPost("/{id:guid}/request/approve", ApproveRequestAsync)
             .RequireAccess(AccessPolicy.Admin)
-            .WithDisplayName("Users: approve a request");
+            .WithDisplayName("Users: approve a request")
+            .WithName("approveUserRequest")
+            .Produces<RequestApproved>()
+            .Problems(StatusCodes.Status404NotFound, StatusCodes.Status409Conflict, StatusCodes.Status412PreconditionFailed);
 
         users.MapPost("/{id:guid}/request/decline", (Guid id, HttpContext context, IServiceProvider services) =>
                 CloseRequestAsync(id, context, services, LinkClosure.Declined))
             .RequireAccess(AccessPolicy.Admin)
-            .WithDisplayName("Users: decline a request");
+            .WithDisplayName("Users: decline a request")
+            .WithName("declineUserRequest")
+            .Produces(StatusCodes.Status204NoContent)
+            .Problems(StatusCodes.Status404NotFound, StatusCodes.Status409Conflict, StatusCodes.Status412PreconditionFailed);
 
         users.MapPost("/{id:guid}/request/cancel", (Guid id, HttpContext context, IServiceProvider services) =>
                 CloseRequestAsync(id, context, services, LinkClosure.Cancelled))
             .RequireAccess(AccessPolicy.Admin)
-            .WithDisplayName("Users: cancel a request");
+            .WithDisplayName("Users: cancel a request")
+            .WithName("cancelUserRequest")
+            .Produces(StatusCodes.Status204NoContent)
+            .Problems(StatusCodes.Status404NotFound, StatusCodes.Status409Conflict, StatusCodes.Status412PreconditionFailed);
 
         users.MapGet("/approvals", async (HttpContext context, UserDirectory directory) =>
-                Results.Ok(new { waiting = await directory.CountApprovalsWaitingForAsync(context.User.UserId()!.Value) }))
+                Results.Ok(new ApprovalsWaiting(await directory.CountApprovalsWaitingForAsync(context.User.UserId()!.Value))))
             .RequireAccess(AccessPolicy.Admin)
-            .WithDisplayName("Users: requests waiting for me");
+            .WithDisplayName("Users: requests waiting for me")
+            .WithName("countApprovalsWaiting")
+            .Produces<ApprovalsWaiting>();
 
         return users;
     }
+
+    /// <summary>Lock, unlock, disable and enable answer alike: the person as they are now, or why not (412 when changed meanwhile).</summary>
+    private static RouteHandlerBuilder AsAccountChange(this RouteHandlerBuilder builder) =>
+        builder.Produces<UserSummary>()
+            .Problems(StatusCodes.Status404NotFound, StatusCodes.Status409Conflict, StatusCodes.Status412PreconditionFailed)
+            .Headers(ApiHeaders.ETag(StatusCodes.Status200OK, "user"));
 
     internal sealed record CreateRequest(string? DisplayName, string? UserName, IReadOnlyList<string>? Roles);
 
     internal sealed record RolesRequest(IReadOnlyList<string>? Roles);
 
     internal sealed record PasswordResetRequest(bool? AlsoTwoFactor);
+
+    internal sealed record UserList(IReadOnlyList<UserSummary> Users);
+
+    /// <summary>The person, and the link shown once to the Admin who asked.</summary>
+    internal sealed record UserWithLink(UserSummary User, LinkShownOnce Link);
+
+    /// <summary>The person, and the two-factor reset's link and code, shown once.</summary>
+    internal sealed record UserWithIssuedLink(UserSummary User, IssuedLink Link);
+
+    /// <summary>The person, and the link's code, shown once to the approving Admin (DEC-042).</summary>
+    internal sealed record RequestApproved(UserSummary User, ApprovedCode Code);
+
+    /// <summary>How many requests the signed-in Admin could approve now.</summary>
+    internal sealed record ApprovalsWaiting(int Waiting);
 
     /// <summary>
     /// What the Admin who asked sees, once (DEC-042): the link, and its code unless another Admin must
@@ -202,11 +275,11 @@ internal static class UserEndpoints
             return result.Problem;
         }
 
-        return Results.Created($"/api/v1/users/{user.Id:D}", new { user = await directory.FindAsync(user.Id), link = result.Link });
+        return Results.Created($"/api/v1/users/{user.Id:D}", new UserWithLink((await directory.FindAsync(user.Id))!, result.Link!));
     }
 
     private static async Task<IResult> SetRolesAsync(Guid id, RolesRequest request, HttpContext context, GoldmarkUserManager users,
-        LinkStore links, UserDirectory directory, DbSession db, AuditTrail audit)
+        LinkStore links, UserDirectory directory, ApiTokenStore tokens, DbSession db, AuditTrail audit)
     {
         if (IfMatch(context) is not { } etag)
         {
@@ -292,6 +365,11 @@ internal static class UserEndpoints
             }
 
             await audit.WriteAsync(AuditActions.RolesChanged, "User", user.Id, new { userName = user.UserName, before, after = wanted });
+            if (remove.Contains(Roles.Admin))
+            {
+                await ApiTokenRevocations.RevokeWithCreatorAsync(tokens, audit, user.Id, self, ApiTokenRevocations.CreatorNotAdmin);
+            }
+
             return null;
         }, IsolationLevel.Serializable));
 
@@ -302,6 +380,7 @@ internal static class UserEndpoints
     {
         var users = services.GetRequiredService<GoldmarkUserManager>();
         var directory = services.GetRequiredService<UserDirectory>();
+        var tokens = services.GetRequiredService<ApiTokenStore>();
         var db = services.GetRequiredService<DbSession>();
         var audit = services.GetRequiredService<AuditTrail>();
         var self = context.User.UserId()!.Value;
@@ -357,6 +436,11 @@ internal static class UserEndpoints
             }
 
             await audit.WriteAsync(action, "User", user.Id, new { userName = user.UserName });
+            if (change == Change.Disable)
+            {
+                await ApiTokenRevocations.RevokeWithCreatorAsync(tokens, audit, user.Id, self, ApiTokenRevocations.CreatorDisabled);
+            }
+
             return null;
         }, IsolationLevel.Serializable));
 
@@ -405,7 +489,7 @@ internal static class UserEndpoints
             await SessionTicketStore.EndAllAsync(db, user.Id);
             var link = await links.IssueAsync(user.Id, LinkPurpose.TwoFactorReset, self);
             await audit.WriteAsync(AuditActions.TwoFactorReset, "User", user.Id, new { userName = user.UserName, expiresAt = link.ExpiresAt });
-            return Results.Ok(new { user = await directory.FindAsync(user.Id), link });
+            return Results.Ok(new UserWithIssuedLink((await directory.FindAsync(user.Id))!, link));
         });
     }
 
@@ -441,7 +525,7 @@ internal static class UserEndpoints
                 expiresAt = link.ExpiresAt,
                 approval = link.AwaitingApproval ? "requested" : "only-admin",
             });
-            return Results.Ok(new { user = await directory.FindAsync(user.Id), link });
+            return Results.Ok(new UserWithLink((await directory.FindAsync(user.Id))!, link));
         });
     }
 
@@ -571,7 +655,7 @@ internal static class UserEndpoints
                     : new { userName = user.UserName, twoFactorToo = false, expiresAt = link.ExpiresAt, approval = (string?)null });
             }
 
-            return Results.Ok(new { user = await directory.FindAsync(user.Id), link });
+            return Results.Ok(new UserWithLink((await directory.FindAsync(user.Id))!, link));
         }, IsolationLevel.Serializable));
         return outcome!;
     }
@@ -652,7 +736,7 @@ internal static class UserEndpoints
                 askedBy = await users.AuditNameAsync(request.CreatedBy),
                 linkExpiresAt = code.ExpiresAt,
             });
-            return Results.Ok(new { user = await directory.FindAsync(user.Id), code });
+            return Results.Ok(new RequestApproved((await directory.FindAsync(user.Id))!, code));
         }, IsolationLevel.Serializable));
         return outcome!;
     }

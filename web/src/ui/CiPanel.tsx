@@ -29,7 +29,7 @@ import { DismissRegular } from '@fluentui/react-icons';
 import { useEffect, useMemo, useRef, useState, type ReactElement, type Ref } from 'react';
 
 import { api, ApiError } from '../api';
-import { formatUtcTime } from '../format';
+import { formatUtcTime, savedChanges } from '../format';
 import { navigate } from '../router';
 import { comboboxExpandIcon } from './combobox';
 import { ErrorBar, Notice } from './common';
@@ -45,6 +45,7 @@ import {
   type CiSummary,
   type CiType,
 } from './inventory';
+import { ChangedByName } from './who';
 
 const useStyles = makeStyles({
   drawer: { width: '480px', maxWidth: '100vw' },
@@ -177,10 +178,6 @@ function changedLabels(a: FormState, b: FormState, type: CiType | undefined): st
     ...(a.name.trim() === b.name.trim() ? [] : ['Name']),
     ...(type?.attributes ?? []).filter((x) => !same(a.values[x.name], b.values[x.name])).map((x) => x.label),
   ];
-}
-
-function list(labels: string[]): string {
-  return labels.length <= 1 ? (labels[0] ?? 'it') : `${labels.slice(0, -1).join(', ')} and ${labels.at(-1) ?? ''}`;
 }
 
 /**
@@ -394,7 +391,8 @@ export function CiPanel({
           {reviewed ? (
             <Notice intent="warning">
               <strong>
-                {who(reviewed)} saved changes at {formatUtcTime(reviewed.changedAt)} UTC.
+                <ChangedByName by={reviewed.changedBy} fallback="Someone else" /> saved changes at{' '}
+                {formatUtcTime(reviewed.changedAt)} UTC.
               </strong>{' '}
               The fields marked Changed now show their values, with yours beneath. Save keeps what the fields show.
             </Notice>
@@ -501,9 +499,13 @@ export function CiPanel({
           <DialogBody>
             <DialogTitle>This CI changed while you were editing</DialogTitle>
             <DialogContent id="ci-conflict-body">
-              {conflict
-                ? `${who(conflict.theirs)} saved changes to ${list(conflict.changed)} at ${formatUtcTime(conflict.theirs.changedAt)} UTC. Your edits are not saved yet.`
-                : null}
+              {conflict ? (
+                <>
+                  <ChangedByName by={conflict.theirs.changedBy} fallback="Someone else" />{' '}
+                  {savedChanges(conflict.changed)} at {formatUtcTime(conflict.theirs.changedAt)} UTC. Your edits are not
+                  saved yet.
+                </>
+              ) : null}
             </DialogContent>
             <DialogActions>
               <Button onClick={discardMine}>Discard mine</Button>
@@ -541,10 +543,6 @@ export function CiPanel({
       </Dialog>
     </>
   );
-}
-
-function who(theirs: CiDetail): string {
-  return theirs.changedBy?.displayName ?? 'Someone else';
 }
 
 function focusFirstError(errors: Record<string, string>) {
