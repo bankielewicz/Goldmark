@@ -337,6 +337,102 @@ plan in DEC-021 and `docs/HANDOFF.md` is the working plan. PRD assumption A1
   before it does, so it is not part of the policy job that runs before any
   install. Rejected: B, relying on the smoke alone (it caught this, slowly and
   unreadably).
+- **Advisories of 2026-12-01 to 2026-12-04 against ESLint's tools (owner,
+  2026-12-03, a plan made with `/html-plan`):** CI's audit failed on `main` and on every pull request
+  with five advisories, all in packages only ESLint uses: minimatch 11.0.3, the
+  version the override above pinned (GHSA-cf2h-pxjq-68xw high,
+  GHSA-c859-jr93-m5j4 and GHSA-hqmv-qgp3-jx75 moderate; fixed in 11.0.8), and
+  cross-spawn 7.0.6 (GHSA-ghv9-86vm-4v8m critical, published 2026-12-01 02:58
+  UTC; GHSA-m6qr-m48x-3xhh high, published 2026-12-04 00:14 UTC, the evening of
+  2026-12-03 in the owner's time; both Windows only, batch files; fixed in
+  7.1.0). The
+  owner kept the plan's four proposals: "A. A fix PR on main, then main into PR
+  #91"; "A. Move the override to 11.0.9" (the newest fixed version past the
+  7-day rule; ESLint lints the same 73 files with it as with 11.0.3); "A. Wait,
+  then update cross-spawn after 2026-12-05 18:48 UTC", when 7.1.0 passes the
+  7-day rule, with no exception (the exceptions above are for advisories with no
+  fix, and here a fix exists that the rule holds back for a few days; replaced
+  on 2026-12-04 by the release-age exception of the next bullet); and "A. I
+  merge main into the branch and push" for PR #91. Rejected: removing the
+  override, since eslint 10.15.0 and typescript-eslint 8.73.0 depend on minimatch
+  11, but every typescript-eslint from 8.73.0 declares an optional peer
+  `@typescript/native` as an `npm:` alias, which the policy check refuses, and the
+  override tests take their fixtures from the committed override; two dated
+  exceptions for cross-spawn. The next typescript-eslint update meets the same
+  `npm:` alias, whichever way this went. The picomatch exception went in the same
+  pull request: GitHub withdrew GHSA-fc5q-39xc-vjpf on 2026-11-18, so it matched
+  nothing and would have failed every branch at its review date, 2026-12-18
+  (owner: "A. In PR #95 now (Recommended)"; rejected: B, its own pull request
+  later; C, waiting for that date). No audit exception is left, and the
+  audit-exception tests add their own entry instead of using a committed one.
+  cross-spawn went to 7.1.0 on 2026-12-04, before that date, by the release-age
+  exception of the next bullet.
+- **A security fix does not wait for the 7-day rule (owner, 2026-12-04, a plan
+  made with `/html-plan`; this widens the settings above):** the owner: "i don't
+  see a valid reason why we would prevent updates to libraries/npm packages
+  especially if there are security updates", and "security fixes are not to
+  wait". A fix younger than pnpm's `minimumReleaseAge` may now be let in at **one
+  exact version**: `name@x.y.z` (each platform package too, one line each) under
+  `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`, and an entry under
+  `releaseAgeExceptions` in `dependency-allowlist.json` with the advisories it
+  fixes, its publish time (`released`, UTC, from `npm view <package> time`),
+  why, and the owner's approval (`approvedBy`: who, when, the words). Measured on pnpm 11.28.5: an exact-version exclude lets `pnpm update` take
+  the version and the frozen install pass; without it the install fails with
+  `ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION`; pnpm refuses a name pattern that has
+  a version. The owner's four answers: "A. Its publish time; the check adds 7
+  days" (the entry gives no end date of its own); "A. Everywhere but the image
+  build" (the end check is skipped by `--skip-review-dates`, as for review dates:
+  the answer of 2026-11-18); "A. Yes, at most 30 days away" (every override now
+  carries a `reviewBy`, see below); "A. On the branch of #95" (CI runs on it
+  too; if #95 merges first, the pull request moves onto `main`). The check
+  refuses: a line that is not one exact version (a name, a pattern, a range, a
+  prerelease); a line without an entry and an entry without its line; an entry
+  with no advisory ID, no valid publish time (not in the future), no reason, no
+  approval, or a banned package; an entry once `released` plus `minimumReleaseAge` has come
+  (except in the image build); and an entry whose version `pnpm-lock.yaml` does
+  not hold. Every other exclusion setting (`trustPolicyExclude`,
+  `minimumReleaseAgeIgnoreMissingTime`, `trustLockfile`,
+  `minimumReleaseAgeExcludePrune`) is still refused, so `trustLockfile` and
+  `minimumReleaseAgeExcludePrune` stay off, and `trustPolicy` `no-downgrade`
+  still applies to an excepted version. Trade-off: the
+  excepted version skips the week in which most malicious publishes come to
+  light; the exception is one exact version, with its advisory, for 7 days at
+  most, and then the check fails until a pull request removes it. `pnpm audit
+  --fix` is not used: it writes the exclude, but also an override with a selector
+  (`cross-spawn@>=7.0.0 <7.1.0: 7.1.0`) that the check refuses, and rewrites the
+  whole file, so exceptions are written by hand. A Dependabot security pull
+  request gets its exception in the same pull request (the check refuses an entry
+  whose version the lockfile does not hold, so it cannot go in earlier), pushed to
+  its branch on the owner's word; a push stops Dependabot's rebases of it, which
+  costs little for a pull request that merges soon. **Overrides** now carry a
+  `reviewBy` date at most 30 days away too, with the audit exceptions' rules (a
+  real calendar day, not past except in the image build): an override blocks
+  Dependabot's security updates of its package (its minimatch security jobs
+  ended in `security_update_not_possible`, the override pinning 11.0.3 while 11.0.8
+  was the lowest version without the advisory), and a review date catches a
+  removal condition that already holds. The minimatch override's is 2026-12-31.
+  cross-spawn 7.1.0 (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh; published
+  2026-11-28 18:48:48 UTC) for #95 takes the first route that opens, and the
+  owner's "My go-ahead covers both": the exception, if this pull request merges
+  before 2026-12-05 18:48 UTC (the entry then ends at that time, and a later
+  commit removes it); otherwise `pnpm update cross-spawn` after that time, with
+  no exception, as decided above. #99 merged into #95's branch at 18:11 UTC on
+  2026-12-04, so #95 took the exception: `cross-spawn@7.1.0` (released
+  2026-11-28T18:48:48.179Z), which ends at 2026-12-05 18:48:48 UTC; `pnpm update
+  cross-spawn` then moved only cross-spawn, and `pnpm audit --audit-level low`
+  found no known vulnerabilities. This first real exception showed that the tests'
+  injected clock read it as a publish time in the future, so the tests' copies now
+  set committed release-age exceptions aside. Not changed: the 7-day rule,
+  `trustPolicy`, the audit and its exceptions. Review round 1 of #95
+  (`/code-review`, owner 2026-12-04: fix all four): an entry needs `approvedBy`;
+  a name may hold capitals and `~` after its first character, as npm's older
+  names do (not `(`, `)`, `'`, `!` or `*`, which the lockfile's keys, the
+  quoting or YAML read otherwise); list items under any setting but
+  `minimumReleaseAgeExclude` are refused as unsupported structure, so an
+  `overrides:` or `auditConfig:` written as a list is no longer read as one; and
+  the test of the committed files runs without the calendar, so a passed date
+  fails the policy job (`pnpm run policy`, with dates) rather than reading as a
+  broken test.
 
 ## DEC-012 Front-end tooling choices
 

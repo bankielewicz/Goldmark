@@ -10,11 +10,20 @@
 //   - a pnpm/npm supply-chain setting is missing or weakened, or any setting
 //     outside the reviewed allow-lists appears (e.g. a scoped registry);
 //   - an override forces a package that dependency-allowlist.json doesn't list
-//     under "overrides", or to another version than the exact one listed there;
+//     under "overrides", or to another version than the exact one listed there,
+//     or its entry lacks a reason or a removal condition, or its review date is
+//     missing, not a real day, more than 30 days away or past (the image build
+//     alone skips the last, with --skip-review-dates);
 //   - an audit exception ("auditIgnores") lacks a reason or a removal condition,
 //     its review date is missing, not a real day, more than 30 days away or past
-//     (the image build alone skips the last, with --skip-review-dates), or the
-//     lockfile no longer holds its package at exactly the version listed;
+//     (the image build alone skips the last), or the lockfile no longer holds
+//     its package at exactly the version listed;
+//   - a release-age exception (minimumReleaseAgeExclude, "releaseAgeExceptions")
+//     is not one exact version (name@x.y.z), lacks its other half (the line in
+//     pnpm-workspace.yaml or the entry with its advisories, publish time and
+//     reason), has a publish time that is missing or in the future, has ended
+//     (its version is 7 days old; the image build alone skips that), or names a
+//     version the lockfile does not hold;
 //   - package.json declares install lifecycle scripts.
 //
 // Usage: node scripts/check-dependency-policy.mjs [webDir] [--skip-review-dates]
@@ -62,6 +71,7 @@ const ALLOWED_PNPM_SETTINGS = new Set([
   'savePrefix',
   'overrides',
   'auditConfig',
+  'minimumReleaseAgeExclude',
 ]);
 
 /**
@@ -88,7 +98,25 @@ const LIFECYCLE_SCRIPTS = [
   'postpack',
 ];
 
-const EXACT_VERSION = /^\d+\.\d+\.\d+$/;
+export const EXACT_VERSION = /^\d+\.\d+\.\d+$/;
+/**
+ * One exact version that minimumReleaseAgeExclude lets in: name@x.y.z, no range, pattern or prerelease. The name may
+ * hold what npm's older names do, capitals and "~" after the first character; not "(", ")", "'", "!" or "*", which
+ * the lockfile's keys, the quoting or YAML would read as something else.
+ */
+export const EXACT_PACKAGE_VERSION = /^((?:@[a-z0-9][a-z0-9._-]*\/)?[A-Za-z0-9][A-Za-z0-9._~-]*)@(\d+\.\d+\.\d+)$/;
+/** The names the release-age rules accept, for their error messages. */
+const EXACT_PACKAGE_VERSION_TEXT =
+  'name@x.y.z, a name of letters, digits and "._~-" (not "~" first) with an optional lowercase @scope/';
+/** The top-level settings that hold a list; any other key with list items under it is refused. */
+const TOP_LEVEL_LISTS = new Set(['minimumReleaseAgeExclude']);
+/**
+ * The top-level maps whose keys may hold a list (auditConfig.ignoreGhsas; checkPolicy names any other key of
+ * auditConfig). A key with no value in any other map is refused.
+ */
+const MAPS_OF_LISTS = new Set(['auditConfig']);
+/** A registry publish time, as npm gives it: UTC, to the second or the millisecond. */
+const RELEASE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
 /** A GitHub advisory ID, the only kind of ID pnpm audit may ignore (auditConfig.ignoreGhsas). */
 export const GHSA_ID = /^GHSA(?:-[23456789cfghjmpqrvwx]{4}){3}$/;
 /** A plain package name: an override key with a selector ("a>b", "a@1") is refused. */
@@ -110,8 +138,8 @@ function unquote(value) {
 }
 
 /**
- * Minimal reader for the flat pnpm-workspace.yaml we own: top-level scalars and
- * one level of block or empty-inline maps. Anything fancier is reported, so the
+ * Minimal reader for the flat pnpm-workspace.yaml we own: top-level scalars, one
+ * level of block or empty-inline maps and a top-level list. Anything fancier is reported, so the
  * file stays simple enough for this check to reason about.
  */
 export function parseWorkspaceYaml(text) {
@@ -125,17 +153,36 @@ export function parseWorkspaceYaml(text) {
     if (line.trim() === '') continue;
     const indented = /^\s/.test(line);
     if (indented) {
+      // A top-level key with no value may hold a list itself ("minimumReleaseAgeExclude: - name@1.2.3").
+      const top = line.match(/^ {2}-\s+(\S+)\s*$/);
+      const held = currentMap ? settings[currentMap] : null;
+      if (top && held && TOP_LEVEL_LISTS.has(currentMap) && (Array.isArray(held) || Object.keys(held).length === 0)) {
+        if (!Array.isArray(held)) settings[currentMap] = [];
+        settings[currentMap].push(unquote(top[1]));
+        continue;
+      }
       const item = line.match(/^\s{4}-\s+(\S+)\s*$/);
       if (item && currentMap && currentList) {
         settings[currentMap][currentList].push(unquote(item[1]));
         continue;
       }
       const m = line.match(/^ {2}(['"]?)([^'":\s][^'":]*)\1:\s*(.*)$/);
-      if (!currentMap || !m) {
+      if (!currentMap || !m || Array.isArray(settings[currentMap])) {
         errors.push(`pnpm-workspace.yaml: unsupported structure near "${raw.trim()}"`);
         continue;
       }
+      // "__proto__" would set the map's prototype, not a key, so the check would never see it.
+      if (m[2] === '__proto__') {
+        errors.push(`pnpm-workspace.yaml: unsupported key "__proto__" under "${currentMap}"`);
+        currentList = null;
+        continue;
+      }
       if (m[3] === '') {
+        if (!MAPS_OF_LISTS.has(currentMap)) {
+          errors.push(`pnpm-workspace.yaml: unsupported structure near "${raw.trim()}"`);
+          currentList = null;
+          continue;
+        }
         settings[currentMap][m[2]] = [];
         currentList = m[2];
       } else {
@@ -413,10 +460,38 @@ function checkForbidden(name, where, errors) {
   }
 }
 
-/** Returns a list of policy violations for the web project in `webDir`. */
-/** How far ahead an audit exception's review date may be (owner, 2026-11-18). */
+/** How far ahead an audit exception's or an override's review date may be (owner, 2026-11-18; overrides 2026-12-04). */
 export const AUDIT_REVIEW_DAYS = 30;
 
+/**
+ * Checks one entry's review date. A fix published on npm doesn't move the lockfile, so each entry is re-checked by a
+ * date: past it the check fails (CI's weekly run on main with it) until the entry is removed or given a new date. The
+ * image build alone skips that (reviewDates false), so an image, an old commit's included, always builds (owner,
+ * 2026-11-18). `what` names the entry in a message, `recheck` says what to look at again.
+ */
+function checkReviewDate(what, recheck, reviewBy, { now, reviewDates }, errors) {
+  const today = now.toISOString().slice(0, 10);
+  const latest = new Date(now.getTime() + AUDIT_REVIEW_DAYS * 86_400_000).toISOString().slice(0, 10);
+  // A real calendar day: the date read back must be the one written ("2026-11-31" reads back as "2026-12-01").
+  const real =
+    typeof reviewBy === 'string' &&
+    /^\d{4}-\d{2}-\d{2}$/.test(reviewBy) &&
+    !Number.isNaN(Date.parse(`${reviewBy}T00:00:00Z`)) &&
+    new Date(`${reviewBy}T00:00:00Z`).toISOString().slice(0, 10) === reviewBy;
+  if (!real) {
+    errors.push(`dependency-allowlist.json: ${what} needs "reviewBy", a date (YYYY-MM-DD)`);
+  } else if (reviewDates && reviewBy < today) {
+    errors.push(
+      `dependency-allowlist.json: ${what} was to be reviewed by ${reviewBy}; ${recheck}, then remove the entry or give it a new date at most ${AUDIT_REVIEW_DAYS} days away`,
+    );
+  } else if (reviewBy > latest) {
+    errors.push(
+      `dependency-allowlist.json: ${what} is to be reviewed by ${reviewBy}, more than ${AUDIT_REVIEW_DAYS} days away`,
+    );
+  }
+}
+
+/** Returns a list of policy violations for the web project in `webDir`. */
 export function checkPolicy(webDir, { now = new Date(), reviewDates = true } = {}) {
   const errors = [];
   const pkgPath = join(webDir, 'package.json');
@@ -482,6 +557,14 @@ export function checkPolicy(webDir, { now = new Date(), reviewDates = true } = {
         errors.push(`dependency-allowlist.json: override "${name}" needs "${field}"`);
       }
     }
+    // An override holds back Dependabot's security updates of its package, so it is re-checked by a date too.
+    checkReviewDate(
+      `override "${name}"`,
+      'check that its removal condition does not already hold',
+      entry?.reviewBy,
+      { now, reviewDates },
+      errors,
+    );
   }
 
   const auditIgnores = allow.auditIgnores ?? {};
@@ -499,27 +582,40 @@ export function checkPolicy(webDir, { now = new Date(), reviewDates = true } = {
         errors.push(`dependency-allowlist.json: audit exception "${id}" needs "${field}"`);
       }
     }
-    // A fix published on npm doesn't move the lockfile, so each exception is re-checked by a date: past it the check
-    // fails (CI's weekly run on main with it) until the entry is removed or given a new date. The image build alone
-    // skips that (reviewDates false), so an image, an old commit's included, always builds (owner, 2026-11-18).
-    const today = now.toISOString().slice(0, 10);
-    const latest = new Date(now.getTime() + AUDIT_REVIEW_DAYS * 86_400_000).toISOString().slice(0, 10);
-    const reviewBy = entry?.reviewBy;
-    // A real calendar day: the date read back must be the one written ("2026-11-31" reads back as "2026-12-01").
-    const real =
-      typeof reviewBy === 'string' &&
-      /^\d{4}-\d{2}-\d{2}$/.test(reviewBy) &&
-      !Number.isNaN(Date.parse(`${reviewBy}T00:00:00Z`)) &&
-      new Date(`${reviewBy}T00:00:00Z`).toISOString().slice(0, 10) === reviewBy;
-    if (!real) {
-      errors.push(`dependency-allowlist.json: audit exception "${id}" needs "reviewBy", a date (YYYY-MM-DD)`);
-    } else if (reviewDates && reviewBy < today) {
+    checkReviewDate(`audit exception "${id}"`, 're-check the advisory', entry?.reviewBy, { now, reviewDates }, errors);
+  }
+
+  // A security fix younger than pnpm's 7-day rule is let in at one exact version, with the advisories it fixes and
+  // its publish time; the check adds the 7 days and refuses the entry from then on (owner, 2026-12-04: "security fixes
+  // are not to wait"). The matching minimumReleaseAgeExclude line is read below, the lockfile's version further down.
+  const releaseAgeExceptions = allow.releaseAgeExceptions ?? {};
+  for (const [key, entry] of Object.entries(releaseAgeExceptions)) {
+    const exact = key.match(EXACT_PACKAGE_VERSION);
+    if (!exact) {
       errors.push(
-        `dependency-allowlist.json: audit exception "${id}" was to be reviewed by ${reviewBy}; re-check the advisory, then remove the entry or give it a new date at most ${AUDIT_REVIEW_DAYS} days away`,
+        `dependency-allowlist.json: release-age exception "${key}" must be one exact version, ${EXACT_PACKAGE_VERSION_TEXT}`,
       );
-    } else if (reviewBy > latest) {
+    } else {
+      checkForbidden(exact[1], 'dependency-allowlist.json releaseAgeExceptions', errors);
+    }
+    const advisories = entry?.advisories;
+    if (!Array.isArray(advisories) || advisories.length === 0 || !advisories.every((id) => GHSA_ID.test(id))) {
       errors.push(
-        `dependency-allowlist.json: audit exception "${id}" is to be reviewed by ${reviewBy}, more than ${AUDIT_REVIEW_DAYS} days away`,
+        `dependency-allowlist.json: release-age exception "${key}" needs "advisories", the GitHub advisory IDs it fixes`,
+      );
+    }
+    const released = entry?.released;
+    if (typeof released !== 'string' || !RELEASE_TIME.test(released) || Number.isNaN(Date.parse(released))) {
+      errors.push(`dependency-allowlist.json: release-age exception "${key}" needs "released", its publish time (UTC)`);
+    } else if (Date.parse(released) > now.getTime()) {
+      errors.push(`dependency-allowlist.json: release-age exception "${key}" has a publish time in the future`);
+    }
+    if (typeof entry?.justification !== 'string' || entry.justification.trim().length < 10) {
+      errors.push(`dependency-allowlist.json: release-age exception "${key}" needs "justification"`);
+    }
+    if (typeof entry?.approvedBy !== 'string' || entry.approvedBy.trim() === '') {
+      errors.push(
+        `dependency-allowlist.json: release-age exception "${key}" needs "approvedBy", the owner's approval (who, when, the words)`,
       );
     }
   }
@@ -595,6 +691,47 @@ export function checkPolicy(webDir, { now = new Date(), reviewDates = true } = {
         }
       }
     }
+    const excludeSetting = settings.minimumReleaseAgeExclude ?? [];
+    const excluded = Array.isArray(excludeSetting) ? excludeSetting : [];
+    if (!Array.isArray(excludeSetting) && Object.keys(excludeSetting).length > 0) {
+      errors.push('pnpm-workspace.yaml: "minimumReleaseAgeExclude" must be a list of name@x.y.z');
+    }
+    const seenExcluded = new Set();
+    for (const item of excluded) {
+      // One line per exception: a second copy would outlive a cleanup that removes one line and the entry.
+      if (seenExcluded.has(item)) {
+        errors.push(`pnpm-workspace.yaml: minimumReleaseAgeExclude "${item}" is listed more than once; keep one line`);
+        continue;
+      }
+      seenExcluded.add(item);
+      if (!EXACT_PACKAGE_VERSION.test(item)) {
+        errors.push(
+          `pnpm-workspace.yaml: minimumReleaseAgeExclude "${item}" must be one exact version, ${EXACT_PACKAGE_VERSION_TEXT}`,
+        );
+      } else if (!Object.hasOwn(releaseAgeExceptions, item)) {
+        errors.push(
+          `pnpm-workspace.yaml: minimumReleaseAgeExclude "${item}" is not in dependency-allowlist.json "releaseAgeExceptions"; skipping the 7-day rule requires a reviewed entry with its advisories, its publish time, why and the owner's approval`,
+        );
+      }
+    }
+    const ageMinutes = Number(settings.minimumReleaseAge);
+    for (const [key, entry] of Object.entries(releaseAgeExceptions)) {
+      if (!excluded.includes(key)) {
+        errors.push(
+          `dependency-allowlist.json: release-age exception "${key}" isn't in pnpm-workspace.yaml minimumReleaseAgeExclude; remove the entry with it`,
+        );
+      }
+      // The exception ends when its version passes the 7-day rule; the image build alone skips that, like a review date.
+      const released = Date.parse(entry?.released ?? '');
+      if (reviewDates && Number.isFinite(released) && Number.isFinite(ageMinutes)) {
+        const ends = new Date(released + ageMinutes * 60_000);
+        if (now >= ends) {
+          errors.push(
+            `dependency-allowlist.json: release-age exception "${key}" ended at ${ends.toISOString()}, when the version passed the 7-day rule; remove it and its minimumReleaseAgeExclude line`,
+          );
+        }
+      }
+    }
     const builds = settings.allowBuilds;
     if (typeof builds !== 'object' || builds === null) {
       errors.push('pnpm-workspace.yaml: "allowBuilds" must be present as a map (use {} when empty)');
@@ -643,6 +780,15 @@ export function checkPolicy(webDir, { now = new Date(), reviewDates = true } = {
       if (held.length !== 1 || held[0] !== entry?.version) {
         errors.push(
           `dependency-allowlist.json: audit exception "${id}" is for ${entry?.package} ${entry?.version}, but the lockfile has ${held.length > 0 ? held.join(', ') : 'none'}; re-check the advisory, then remove or update the entry`,
+        );
+      }
+    }
+    // A release-age exception holds only while the lockfile has that package at that version.
+    for (const key of Object.keys(releaseAgeExceptions)) {
+      const exact = key.match(EXACT_PACKAGE_VERSION);
+      if (exact && !versions.get(exact[1])?.has(exact[2])) {
+        errors.push(
+          `dependency-allowlist.json: release-age exception "${key}" is not in pnpm-lock.yaml; remove the entry`,
         );
       }
     }
