@@ -664,7 +664,14 @@ export function checkPolicy(webDir, { now = new Date(), reviewDates = true } = {
     if (!Array.isArray(excludeSetting) && Object.keys(excludeSetting).length > 0) {
       errors.push('pnpm-workspace.yaml: "minimumReleaseAgeExclude" must be a list of name@x.y.z');
     }
+    const seenExcluded = new Set();
     for (const item of excluded) {
+      // One line per exception: a second copy would outlive a cleanup that removes one line and the entry.
+      if (seenExcluded.has(item)) {
+        errors.push(`pnpm-workspace.yaml: minimumReleaseAgeExclude "${item}" is listed more than once; keep one line`);
+        continue;
+      }
+      seenExcluded.add(item);
       if (!EXACT_PACKAGE_VERSION.test(item)) {
         errors.push(`pnpm-workspace.yaml: minimumReleaseAgeExclude "${item}" must be one exact version, name@x.y.z`);
       } else if (!Object.hasOwn(releaseAgeExceptions, item)) {

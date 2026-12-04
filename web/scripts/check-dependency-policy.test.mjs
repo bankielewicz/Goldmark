@@ -481,6 +481,14 @@ describe('release-age exceptions', () => {
     }
   });
 
+  it('fails when a version is listed twice', () => {
+    addItems(key);
+    const errors = checkPolicy(dir, { now });
+    assert.deepEqual(errors, [
+      `pnpm-workspace.yaml: minimumReleaseAgeExclude "${key}" is listed more than once; keep one line`,
+    ]);
+  });
+
   it('fails on an extra version in the list that has no entry', () => {
     addItems(`${pkg}-unlisted@1.0.0`);
     const errors = checkPolicy(dir, { now });
