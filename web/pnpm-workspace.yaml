@@ -42,3 +42,11 @@ overrides:
 # package at another version. Edit it by hand: `pnpm audit --ignore` rewrites the
 # whole file. None at present: picomatch's went on 2026-12-03, after GitHub
 # withdrew its advisory.
+
+# A security fix under 7 days old is let in at one exact version: its name@version
+# (each platform package too, one line each) goes under minimumReleaseAgeExclude and
+# in dependency-allowlist.json under "releaseAgeExceptions", with the advisories it
+# fixes, its publish time (`npm view <package> time`) and why. The policy check refuses
+# a name, a range or a prerelease here, and refuses the entry once the version is
+# 7 days old (remove both then) or the lockfile no longer holds it. Edit it by hand:
+# `pnpm audit --fix` also writes an override and rewrites the whole file. None at present.

@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 import {
   checkPolicy,
+  EXACT_PACKAGE_VERSION,
   EXACT_VERSION,
   nameFromLockKey,
   parseLockfile,
@@ -42,6 +43,44 @@ function editJson(dir, file, mutate) {
 function editText(dir, file, mutate) {
   const path = join(dir, file);
   writeFileSync(path, mutate(readFileSync(path, 'utf8')));
+}
+
+/**
+ * The first package the lockfile holds at exactly one plain version (x.y.z, no prerelease) whose name the rules read as
+ * a package name, so no test depends on the shape of one package or on an update. `scoped` picks a scoped name or an
+ * unscoped one; `except` leaves out names the committed files already use.
+ */
+function lockedPackage(dir, { scoped = false, except = [] } = {}) {
+  const { versions } = parseLockfile(readFileSync(join(dir, 'pnpm-lock.yaml'), 'utf8'));
+  const single = [...versions].find(
+    ([name, held]) =>
+      held.size === 1 &&
+      EXACT_VERSION.test([...held][0]) &&
+      EXACT_PACKAGE_VERSION.test(`${name}@${[...held][0]}`) &&
+      name.startsWith('@') === scoped &&
+      !except.includes(name),
+  );
+  assert.ok(single, 'the lockfile holds no such package at exactly one plain version');
+  return { name: single[0], version: [...single[1]][0] };
+}
+
+/** A YAML key or list item: a scoped name starts with "@", which YAML reads as an indicator, so it is quoted. */
+const yamlText = (text) => (text.startsWith('@') ? `'${text}'` : text);
+
+const DAY = 86_400_000;
+const dayOf = (date) => date.toISOString().slice(0, 10);
+
+/**
+ * Gives every override and audit exception the files already hold a review date 20 days after `now`, so a test that
+ * injects `now` is not about the dates of the committed entries (they are real-calendar dates, and an entry goes when
+ * its removal condition holds).
+ */
+function settle(dir, now) {
+  editJson(dir, 'dependency-allowlist.json', (a) => {
+    for (const entry of [...Object.values(a.overrides ?? {}), ...Object.values(a.auditIgnores ?? {})]) {
+      entry.reviewBy = dayOf(new Date(now.getTime() + 20 * DAY));
+    }
+  });
 }
 
 after(() => {
@@ -142,11 +181,23 @@ describe('pnpm and npm settings', () => {
     assert.ok(checkPolicy(dir).some((e) => e.includes('"minimumReleaseAge" must be >= 10080')));
   });
 
-  it('fails when a policy exclusion is added', () => {
-    editText(dir, 'pnpm-workspace.yaml', (t) => `${t}\nminimumReleaseAgeExclude:\n  react: 'true'\n`);
-    assert.ok(
-      checkPolicy(dir).some((e) => e.includes('"minimumReleaseAgeExclude" is not on the reviewed settings list')),
-    );
+  // Only minimumReleaseAgeExclude, as one exact version with an entry, is let in (owner, 2026-12-04); every other way
+  // to skip a rule stays refused.
+  for (const [key, body] of [
+    ['trustPolicyExclude', '\n  - some-package@1.0.0'],
+    ['minimumReleaseAgeIgnoreMissingTime', ' true'],
+    ['trustLockfile', ' true'],
+    ['minimumReleaseAgeExcludePrune', ' true'],
+  ]) {
+    it(`fails when ${key} is added`, () => {
+      editText(dir, 'pnpm-workspace.yaml', (t) => `${t}\n${key}:${body}\n`);
+      assert.ok(checkPolicy(dir).some((e) => e.includes(`"${key}" is not on the reviewed settings list`)));
+    });
+  }
+
+  it('fails when minimumReleaseAgeExclude is a map', () => {
+    editText(dir, 'pnpm-workspace.yaml', (t) => `${t}\nminimumReleaseAgeExclude:\n  some-package: 'true'\n`);
+    assert.ok(checkPolicy(dir).some((e) => e.includes('"minimumReleaseAgeExclude" must be a list of name@x.y.z')));
   });
 
   it('fails when pnpm-workspace.yaml adds registries', () => {
@@ -182,7 +233,8 @@ describe('pnpm and npm settings', () => {
 
   it('accepts an explicitly denied build script', () => {
     editText(dir, 'pnpm-workspace.yaml', (t) => t.replace('allowBuilds: {}', 'allowBuilds:\n  esbuild: false'));
-    assert.deepEqual(checkPolicy(dir), []);
+    // Not about review dates, which the committed entries only keep for 30 days.
+    assert.deepEqual(checkPolicy(dir, { reviewDates: false }), []);
   });
 
   it('fails when .npmrc stops ignoring scripts', () => {
@@ -192,55 +244,344 @@ describe('pnpm and npm settings', () => {
 });
 
 describe('overrides', () => {
+  // The committed files may hold an override (one goes when its removal condition holds), so each test starts from one
+  // of its own: for the first package the lockfile holds at one plain version that they don't already override,
+  // in pnpm-workspace.yaml, in the lockfile's "overrides" and as a reviewed entry due in 20 days, at a fixed time.
+  const now = new Date('2026-11-20T12:00:00Z');
+  const reviewBy = dayOf(new Date(now.getTime() + 20 * DAY));
   let dir;
+  let pkg;
+  let version;
+  let line;
   beforeEach(() => {
     dir = fixture();
+    const committed = JSON.parse(readFileSync(join(dir, 'dependency-allowlist.json'), 'utf8')).overrides ?? {};
+    ({ name: pkg, version } = lockedPackage(dir, { except: Object.keys(committed) }));
+    settle(dir, now);
+    line = `  ${yamlText(pkg)}: ${version}`;
+    editText(dir, 'pnpm-workspace.yaml', (t) =>
+      /^overrides:[ \t]*\n/m.test(t)
+        ? t.replace(/^(overrides:[ \t]*\n)/m, `$1${line}\n`)
+        : `${t.trimEnd()}\n\noverrides:\n${line}\n`,
+    );
+    editText(dir, 'pnpm-lock.yaml', (t) =>
+      /^overrides:\n/m.test(t)
+        ? t.replace(/^(overrides:\n)/m, `$1${line}\n`)
+        : t.replace(/^importers:/m, `overrides:\n${line}\n\nimporters:`),
+    );
+    editJson(dir, 'dependency-allowlist.json', (a) => {
+      a.overrides = {
+        ...a.overrides,
+        [pkg]: {
+          version,
+          reviewBy,
+          justification: 'An override for the tests of the rules.',
+          remove: 'When these tests no longer need one.',
+        },
+      };
+    });
   });
-  const override = '  minimatch: 11.0.9';
+  const mine = (errors) => errors.filter((e) => e.includes(`override "${pkg}"`));
+
+  it('passes as built', () => {
+    assert.deepEqual(checkPolicy(dir, { now }), []);
+  });
 
   it('fails when an override is not allow-listed', () => {
-    editText(dir, 'pnpm-workspace.yaml', (t) => t.replace(override, `${override}\n  react: 19.0.0`));
+    editText(dir, 'pnpm-workspace.yaml', (t) => t.replace(line, `${line}\n  ${yamlText(pkg)}-unlisted: 19.0.0`));
     assert.ok(
-      checkPolicy(dir).some((e) => e.includes('override "react" is not in dependency-allowlist.json "overrides"')),
+      checkPolicy(dir, { now }).some((e) =>
+        e.includes(`override "${pkg}-unlisted" is not in dependency-allowlist.json "overrides"`),
+      ),
     );
   });
 
   it('fails when an override is not the exact version the allow-list names', () => {
-    editText(dir, 'pnpm-workspace.yaml', (t) => t.replace(override, '  minimatch: ^11.0.1'));
-    assert.ok(checkPolicy(dir).some((e) => e.includes('override "minimatch" must be the exact version')));
+    editText(dir, 'pnpm-workspace.yaml', (t) => t.replace(line, `  ${yamlText(pkg)}: ^${version}`));
+    assert.ok(checkPolicy(dir, { now }).some((e) => e.includes(`override "${pkg}" must be the exact version`)));
   });
 
   it('fails on an override with a selector', () => {
-    editText(dir, 'pnpm-workspace.yaml', (t) => t.replace(override, '  eslint>minimatch: 11.0.9'));
-    assert.ok(checkPolicy(dir).some((e) => e.includes('override "eslint>minimatch" is not in')));
+    editText(dir, 'pnpm-workspace.yaml', (t) => t.replace(line, `  some>${pkg}: ${version}`));
+    assert.ok(checkPolicy(dir, { now }).some((e) => e.includes(`override "some>${pkg}" is not in`)));
   });
 
   it('fails when an allow-listed override is no longer in pnpm-workspace.yaml', () => {
-    editText(dir, 'pnpm-workspace.yaml', (t) => t.replace(`overrides:\n${override}`, ''));
-    assert.ok(checkPolicy(dir).some((e) => e.includes('override "minimatch" isn\'t in pnpm-workspace.yaml')));
+    editText(dir, 'pnpm-workspace.yaml', (t) => t.replace(`${line}\n`, ''));
+    assert.ok(checkPolicy(dir, { now }).some((e) => e.includes(`override "${pkg}" isn't in pnpm-workspace.yaml`)));
   });
 
   it('fails when an override has no reason or no removal condition', () => {
     editJson(dir, 'dependency-allowlist.json', (a) => {
-      delete a.overrides.minimatch.remove;
-      a.overrides.minimatch.justification = '';
+      delete a.overrides[pkg].remove;
+      a.overrides[pkg].justification = '';
     });
-    const errors = checkPolicy(dir);
-    assert.ok(errors.some((e) => e.includes('override "minimatch" needs "remove"')));
-    assert.ok(errors.some((e) => e.includes('override "minimatch" needs "justification"')));
+    const errors = checkPolicy(dir, { now });
+    assert.ok(errors.some((e) => e.includes(`override "${pkg}" needs "remove"`)));
+    assert.ok(errors.some((e) => e.includes(`override "${pkg}" needs "justification"`)));
   });
 
   it('fails when the lockfile forces something else', () => {
-    editText(dir, 'pnpm-lock.yaml', (t) => t.replace(`overrides:\n${override}`, 'overrides:\n  minimatch: 11.0.8'));
-    assert.ok(checkPolicy(dir).some((e) => e.includes('its "overrides" differ from pnpm-workspace.yaml')));
+    editText(dir, 'pnpm-lock.yaml', (t) => t.replace(`overrides:\n${line}`, `overrides:\n  ${yamlText(pkg)}: 0.0.1`));
+    assert.ok(checkPolicy(dir, { now }).some((e) => e.includes('its "overrides" differ from pnpm-workspace.yaml')));
   });
 
   it('fails on a banned package even as an allow-listed override', () => {
     editJson(dir, 'dependency-allowlist.json', (a) => {
-      a.overrides.next = { version: '15.0.0', justification: 'a test of the ban', remove: 'a test of the ban' };
+      a.overrides.next = {
+        version: '15.0.0',
+        reviewBy,
+        justification: 'A test of the ban',
+        remove: 'A test of the ban',
+      };
     });
-    editText(dir, 'pnpm-workspace.yaml', (t) => t.replace(override, `${override}\n  next: 15.0.0`));
-    assert.ok(checkPolicy(dir).some((e) => e.includes('Next.js')));
+    editText(dir, 'pnpm-workspace.yaml', (t) => t.replace(line, `${line}\n  next: 15.0.0`));
+    assert.ok(checkPolicy(dir, { now }).some((e) => e.includes('Next.js')));
+  });
+
+  it('fails when the review date is missing, or not a real day', () => {
+    editJson(dir, 'dependency-allowlist.json', (a) => {
+      delete a.overrides[pkg].reviewBy;
+    });
+    assert.ok(mine(checkPolicy(dir, { now })).some((e) => e.includes('needs "reviewBy", a date (YYYY-MM-DD)')));
+    // A day that doesn't exist is no date, even where it would sort inside the window.
+    for (const bad of ['2026-11-31', '2026-12-00', '2026-02-29', '2026-13-01', '2026-12-1', 20261210]) {
+      editJson(dir, 'dependency-allowlist.json', (a) => {
+        a.overrides[pkg].reviewBy = bad;
+      });
+      assert.ok(
+        mine(checkPolicy(dir, { now })).some((e) => e.includes('needs "reviewBy", a date (YYYY-MM-DD)')),
+        String(bad),
+      );
+    }
+  });
+
+  it('fails once the review date has passed, unless run as the image build does', () => {
+    const day = (offset) => new Date(Date.parse(`${reviewBy}T12:00:00Z`) + offset * DAY);
+    assert.deepEqual(mine(checkPolicy(dir, { now: day(0) })), []);
+    assert.ok(
+      mine(checkPolicy(dir, { now: day(1) })).some((e) =>
+        e.includes(`was to be reviewed by ${reviewBy}; check that its removal condition does not already hold`),
+      ),
+    );
+    assert.deepEqual(mine(checkPolicy(dir, { now: day(1), reviewDates: false })), []);
+  });
+
+  it('fails on a review date more than 30 days away', () => {
+    editJson(dir, 'dependency-allowlist.json', (a) => {
+      a.overrides[pkg].reviewBy = dayOf(new Date(now.getTime() + 31 * DAY));
+    });
+    assert.ok(mine(checkPolicy(dir, { now })).some((e) => e.includes('more than 30 days away')));
+    editJson(dir, 'dependency-allowlist.json', (a) => {
+      a.overrides[pkg].reviewBy = dayOf(new Date(now.getTime() + 30 * DAY));
+    });
+    assert.deepEqual(mine(checkPolicy(dir, { now })), []);
+  });
+});
+
+describe('release-age exceptions', () => {
+  // The committed files hold none (the list is empty between security fixes), so each test starts from one as a reviewed
+  // entry reads, for the first package the lockfile holds at one plain version, at that version. The time is fixed: an
+  // entry ends 7 days after its publish time, and no test reads the clock.
+  const released = '2026-11-28T18:48:48.179Z';
+  const releasedAt = Date.parse(released);
+  const now = new Date(releasedAt + DAY);
+  const ends = new Date(releasedAt + 7 * DAY);
+  const entry = () => ({
+    advisories: ['GHSA-fc5q-39xc-vjpf'],
+    released,
+    justification: 'For the tests of the rules.',
+  });
+  let dir;
+  let pkg;
+  let version;
+  let key;
+  const setUp = (found) => {
+    ({ name: pkg, version } = found);
+    key = `${pkg}@${version}`;
+    editText(dir, 'pnpm-workspace.yaml', (t) => `${t.trimEnd()}\n\nminimumReleaseAgeExclude:\n  - ${yamlText(key)}\n`);
+    editJson(dir, 'dependency-allowlist.json', (a) => {
+      a.releaseAgeExceptions = { [key]: entry() };
+    });
+  };
+  /** Adds list items after the one set up, quoted, so that no spelling is read as anything else. */
+  const addItems = (...items) =>
+    editText(dir, 'pnpm-workspace.yaml', (t) => `${t.trimEnd()}\n${items.map((i) => `  - '${i}'`).join('\n')}\n`);
+  beforeEach(() => {
+    dir = fixture();
+    settle(dir, now);
+    setUp(lockedPackage(dir));
+  });
+
+  it('passes as built', () => {
+    assert.deepEqual(checkPolicy(dir, { now }), []);
+  });
+
+  it('passes for a scoped package', () => {
+    dir = fixture();
+    settle(dir, now);
+    setUp(lockedPackage(dir, { scoped: true }));
+    assert.ok(pkg.startsWith('@'));
+    assert.deepEqual(checkPolicy(dir, { now }), []);
+  });
+
+  it('fails when the list holds a version with no entry', () => {
+    editJson(dir, 'dependency-allowlist.json', (a) => {
+      a.releaseAgeExceptions = {};
+    });
+    const errors = checkPolicy(dir, { now });
+    assert.ok(
+      errors.some((e) =>
+        e.includes(`minimumReleaseAgeExclude "${key}" is not in dependency-allowlist.json "releaseAgeExceptions"`),
+      ),
+      errors.join('\n'),
+    );
+  });
+
+  it('fails when an entry has no line in the list', () => {
+    editText(dir, 'pnpm-workspace.yaml', (t) => t.replace(`  - ${yamlText(key)}\n`, ''));
+    const errors = checkPolicy(dir, { now });
+    assert.ok(
+      errors.some((e) => e.includes(`release-age exception "${key}" isn't in pnpm-workspace.yaml`)),
+      errors.join('\n'),
+    );
+  });
+
+  it('fails on a range, a name, a name pattern or a prerelease in the list', () => {
+    for (const bad of [
+      `${pkg}@^${version}`,
+      `${pkg}@>=${version}`,
+      pkg,
+      `${pkg}*`,
+      `${pkg}*@${version}`,
+      `${pkg}@${version}-rc.1`,
+    ]) {
+      editText(dir, 'pnpm-workspace.yaml', (t) => `${t.trimEnd()}\n  - '${bad}'\n`);
+      const errors = checkPolicy(dir, { now });
+      assert.ok(
+        errors.some((e) => e.includes(`minimumReleaseAgeExclude "${bad}" must be one exact version, name@x.y.z`)),
+        `${bad}\n${errors.join('\n')}`,
+      );
+      editText(dir, 'pnpm-workspace.yaml', (t) => t.replace(`  - '${bad}'\n`, ''));
+    }
+    assert.deepEqual(checkPolicy(dir, { now }), []);
+  });
+
+  it('fails on an entry that is not one exact version', () => {
+    for (const bad of [`${pkg}@^${version}`, pkg, `${pkg}@${version}-rc.1`]) {
+      editText(dir, 'pnpm-workspace.yaml', (t) => `${t.trimEnd()}\n  - '${bad}'\n`);
+      editJson(dir, 'dependency-allowlist.json', (a) => {
+        a.releaseAgeExceptions[bad] = entry();
+      });
+      const errors = checkPolicy(dir, { now });
+      assert.ok(
+        errors.some((e) => e.includes(`release-age exception "${bad}" must be one exact version, name@x.y.z`)),
+        `${bad}\n${errors.join('\n')}`,
+      );
+    }
+  });
+
+  it('fails on an extra version in the list that has no entry', () => {
+    addItems(`${pkg}-unlisted@1.0.0`);
+    const errors = checkPolicy(dir, { now });
+    assert.ok(
+      errors.some((e) =>
+        e.includes(`minimumReleaseAgeExclude "${pkg}-unlisted@1.0.0" is not in dependency-allowlist.json`),
+      ),
+      errors.join('\n'),
+    );
+  });
+
+  it('fails once the version is 7 days old, unless run as the image build does', () => {
+    const at = (offset) => new Date(ends.getTime() + offset);
+    assert.deepEqual(checkPolicy(dir, { now: at(-1) }), []);
+    for (const late of [at(0), at(60_000)]) {
+      assert.ok(
+        checkPolicy(dir, { now: late }).some((e) =>
+          e.includes(
+            `release-age exception "${key}" ended at ${ends.toISOString()}, when the version passed the 7-day rule`,
+          ),
+        ),
+      );
+      assert.deepEqual(checkPolicy(dir, { now: late, reviewDates: false }), []);
+    }
+  });
+
+  it('fails when the lockfile no longer holds that version', () => {
+    editText(dir, 'pnpm-lock.yaml', (t) => t.replaceAll(`${pkg}@${version}`, `${pkg}@99.0.0`));
+    const errors = checkPolicy(dir, { now });
+    assert.ok(
+      errors.some((e) => e.includes(`release-age exception "${key}" is not in pnpm-lock.yaml; remove the entry`)),
+      errors.join('\n'),
+    );
+  });
+
+  it('fails when the entry and its line name a version the lockfile does not have, or a package it does not have', () => {
+    for (const other of [`${pkg}@99.0.0`, `${pkg}-absent@${version}`]) {
+      editText(dir, 'pnpm-workspace.yaml', (t) => t.replace(yamlText(key), yamlText(other)));
+      editJson(dir, 'dependency-allowlist.json', (a) => {
+        a.releaseAgeExceptions = { [other]: entry() };
+      });
+      key = other;
+      const errors = checkPolicy(dir, { now });
+      assert.ok(
+        errors.some((e) => e.includes(`release-age exception "${other}" is not in pnpm-lock.yaml; remove the entry`)),
+        errors.join('\n'),
+      );
+    }
+  });
+
+  for (const [name, mutate, expected] of [
+    ['an empty advisory list', (e) => ({ ...e, advisories: [] }), 'needs "advisories"'],
+    ['no advisories', (e) => ({ ...e, advisories: undefined }), 'needs "advisories"'],
+    ['an advisory that is a bare string', (e) => ({ ...e, advisories: 'GHSA-fc5q-39xc-vjpf' }), 'needs "advisories"'],
+    [
+      'an ID that is not a GitHub advisory ID',
+      (e) => ({ ...e, advisories: ['CVE-2026-112366'] }),
+      'needs "advisories"',
+    ],
+    ['no publish time', (e) => ({ ...e, released: undefined }), 'needs "released"'],
+    ['a publish time that is a date only', (e) => ({ ...e, released: '2026-11-28' }), 'needs "released"'],
+    ['a publish time with no zone', (e) => ({ ...e, released: '2026-11-28T18:48:48' }), 'needs "released"'],
+    ['a publish time that is not a moment', (e) => ({ ...e, released: '2026-13-45T00:00:00Z' }), 'needs "released"'],
+    ['a publish time that is a number', (e) => ({ ...e, released: releasedAt }), 'needs "released"'],
+    ['no reason', (e) => ({ ...e, justification: undefined }), 'needs "justification"'],
+    ['a reason too short to be one', (e) => ({ ...e, justification: 'because' }), 'needs "justification"'],
+  ]) {
+    it(`fails on ${name}`, () => {
+      editJson(dir, 'dependency-allowlist.json', (a) => {
+        a.releaseAgeExceptions[key] = mutate(a.releaseAgeExceptions[key]);
+      });
+      const errors = checkPolicy(dir, { now });
+      assert.ok(
+        errors.some((e) => e.includes(`release-age exception "${key}" ${expected}`)),
+        errors.join('\n'),
+      );
+    });
+  }
+
+  it('fails on a publish time in the future', () => {
+    const errors = checkPolicy(dir, { now: new Date(releasedAt - 60_000) });
+    assert.ok(
+      errors.some((e) => e.includes(`release-age exception "${key}" has a publish time in the future`)),
+      errors.join('\n'),
+    );
+    assert.ok(!checkPolicy(dir, { now: new Date(releasedAt) }).some((e) => e.includes('in the future')));
+  });
+
+  it('accepts a publish time without milliseconds', () => {
+    editJson(dir, 'dependency-allowlist.json', (a) => {
+      a.releaseAgeExceptions[key].released = '2026-11-28T18:48:48Z';
+    });
+    assert.deepEqual(checkPolicy(dir, { now }), []);
+  });
+
+  it('fails on a banned package', () => {
+    editText(dir, 'pnpm-workspace.yaml', (t) => t.replace(`  - ${yamlText(key)}\n`, '  - next@15.0.0\n'));
+    editJson(dir, 'dependency-allowlist.json', (a) => {
+      a.releaseAgeExceptions = { 'next@15.0.0': entry() };
+    });
+    assert.ok(checkPolicy(dir, { now }).some((e) => e.includes('releaseAgeExceptions: banned package "next"')));
   });
 });
 
@@ -514,5 +855,19 @@ describe('workspace yaml reader', () => {
     assert.deepEqual(errors, []);
     assert.deepEqual(settings.auditConfig, { ignoreGhsas: ['GHSA-fc5q-39xc-vjpf'] });
     assert.equal(settings.savePrefix, '');
+  });
+
+  it('reads a top-level list under a key with no value, quoted items too', () => {
+    const { settings, errors } = parseWorkspaceYaml(
+      "minimumReleaseAgeExclude:\n  - one-package@1.0.0\n  - '@scope/two-package@2.0.0' # why\nsavePrefix: ''\n",
+    );
+    assert.deepEqual(errors, []);
+    assert.deepEqual(settings.minimumReleaseAgeExclude, ['one-package@1.0.0', '@scope/two-package@2.0.0']);
+    assert.equal(settings.savePrefix, '');
+  });
+
+  it('reports a map entry after list items', () => {
+    const { errors } = parseWorkspaceYaml('minimumReleaseAgeExclude:\n  - one-package@1.0.0\n  other: true\n');
+    assert.ok(errors.some((e) => e.includes('unsupported structure')));
   });
 });

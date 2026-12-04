@@ -1,6 +1,8 @@
 # Dependabot version updates (NFR-SEC-7, NFR-SEC-9). A cooldown delays
 # proposals for newly published versions, matching the 7-day release-age
-# policy enforced by pnpm. Security updates are not delayed by the cooldown.
+# policy enforced by pnpm. The cooldown does not delay security updates, but
+# pnpm's 7-day rule still holds a fix younger than 7 days back in CI, unless a
+# reviewed exception lets in its exact version (DEC-011).
 version: 2
 updates:
   - package-ecosystem: npm
