@@ -88,7 +88,7 @@ const LIFECYCLE_SCRIPTS = [
   'postpack',
 ];
 
-const EXACT_VERSION = /^\d+\.\d+\.\d+$/;
+export const EXACT_VERSION = /^\d+\.\d+\.\d+$/;
 /** A GitHub advisory ID, the only kind of ID pnpm audit may ignore (auditConfig.ignoreGhsas). */
 export const GHSA_ID = /^GHSA(?:-[23456789cfghjmpqrvwx]{4}){3}$/;
 /** A plain package name: an override key with a selector ("a>b", "a@1") is refused. */

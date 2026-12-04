@@ -7,7 +7,13 @@ import { dirname, join } from 'node:path';
 import { after, beforeEach, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { checkPolicy, nameFromLockKey, parseLockfile, parseWorkspaceYaml } from './check-dependency-policy.mjs';
+import {
+  checkPolicy,
+  EXACT_VERSION,
+  nameFromLockKey,
+  parseLockfile,
+  parseWorkspaceYaml,
+} from './check-dependency-policy.mjs';
 
 const webDir = join(dirname(fileURLToPath(import.meta.url)), '..');
 const scratch = [];
@@ -243,15 +249,15 @@ describe('audit exceptions', () => {
   const ignored = '    - GHSA-fc5q-39xc-vjpf';
   // The committed files hold no exception (picomatch's went on 2026-12-03, after GitHub withdrew its advisory), so each
   // test starts from one as a reviewed entry reads, due for review within the 30 days the check allows. It is for the
-  // first package the lockfile holds at exactly one version, at that version, so neither an update nor the shape of any
-  // one package changes what these tests check.
+  // first package the lockfile holds at exactly one version that the rule accepts (x.y.z, no prerelease), at that
+  // version, so neither an update nor the shape of any one package changes what these tests check.
   let pkg;
   let locked;
   beforeEach(() => {
     dir = fixture();
     const { versions } = parseLockfile(readFileSync(join(dir, 'pnpm-lock.yaml'), 'utf8'));
-    const single = [...versions].find(([, held]) => held.size === 1);
-    assert.ok(single, 'the lockfile holds no package at exactly one version');
+    const single = [...versions].find(([, held]) => held.size === 1 && EXACT_VERSION.test([...held][0]));
+    assert.ok(single, 'the lockfile holds no package at exactly one plain version');
     pkg = single[0];
     [locked] = single[1];
     editText(dir, 'pnpm-workspace.yaml', (t) => `${t.trimEnd()}\n\nauditConfig:\n  ignoreGhsas:\n${ignored}\n`);
