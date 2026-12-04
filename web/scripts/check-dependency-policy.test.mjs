@@ -964,6 +964,17 @@ describe('workspace yaml reader', () => {
     }
   });
 
+  it('reports a list under a key of a map other than auditConfig', () => {
+    for (const text of ['allowBuilds:\n  esbuild:\n    - x\n', 'overrides:\n  minimatch:\n    - 11.0.9\n']) {
+      const { settings, errors } = parseWorkspaceYaml(`${text}savePrefix: ''\n`);
+      assert.ok(
+        errors.some((e) => e.includes('unsupported structure')),
+        `${text}\n${errors.join('\n')}`,
+      );
+      assert.ok(!Object.values(settings).some((v) => Object.values(v ?? {}).some(Array.isArray)), text);
+    }
+  });
+
   it('reports a map entry after list items', () => {
     const { errors } = parseWorkspaceYaml('minimumReleaseAgeExclude:\n  - one-package@1.0.0\n  other: true\n');
     assert.ok(errors.some((e) => e.includes('unsupported structure')));

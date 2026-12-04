@@ -110,6 +110,11 @@ const EXACT_PACKAGE_VERSION_TEXT =
   'name@x.y.z, a name of letters, digits and "._~-" (not "~" first) with an optional lowercase @scope/';
 /** The top-level settings that hold a list; any other key with list items under it is refused. */
 const TOP_LEVEL_LISTS = new Set(['minimumReleaseAgeExclude']);
+/**
+ * The top-level maps whose keys may hold a list (auditConfig.ignoreGhsas; checkPolicy names any other key of
+ * auditConfig). A key with no value in any other map is refused.
+ */
+const MAPS_OF_LISTS = new Set(['auditConfig']);
 /** A registry publish time, as npm gives it: UTC, to the second or the millisecond. */
 const RELEASE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
 /** A GitHub advisory ID, the only kind of ID pnpm audit may ignore (auditConfig.ignoreGhsas). */
@@ -167,6 +172,11 @@ export function parseWorkspaceYaml(text) {
         continue;
       }
       if (m[3] === '') {
+        if (!MAPS_OF_LISTS.has(currentMap)) {
+          errors.push(`pnpm-workspace.yaml: unsupported structure near "${raw.trim()}"`);
+          currentList = null;
+          continue;
+        }
         settings[currentMap][m[2]] = [];
         currentList = m[2];
       } else {
