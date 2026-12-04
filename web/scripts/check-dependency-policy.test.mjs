@@ -242,16 +242,18 @@ describe('audit exceptions', () => {
   let dir;
   const ignored = '    - GHSA-fc5q-39xc-vjpf';
   // The committed files hold no exception (picomatch's went on 2026-12-03, after GitHub withdrew its advisory), so each
-  // test starts from one as a reviewed entry reads, due for review within the 30 days the check allows. It is for react,
-  // a runtime dependency the lockfile always holds, at the one version the lockfile holds now, so an update of any
-  // package leaves these tests as they are.
-  const pkg = 'react';
+  // test starts from one as a reviewed entry reads, due for review within the 30 days the check allows. It is for the
+  // first package the lockfile holds at exactly one version, at that version, so neither an update nor the shape of any
+  // one package changes what these tests check.
+  let pkg;
   let locked;
   beforeEach(() => {
     dir = fixture();
-    const held = [...(parseLockfile(readFileSync(join(dir, 'pnpm-lock.yaml'), 'utf8')).versions.get(pkg) ?? [])];
-    assert.equal(held.length, 1, `the lockfile must hold one ${pkg}, as an exception's package does`);
-    [locked] = held;
+    const { versions } = parseLockfile(readFileSync(join(dir, 'pnpm-lock.yaml'), 'utf8'));
+    const single = [...versions].find(([, held]) => held.size === 1);
+    assert.ok(single, 'the lockfile holds no package at exactly one version');
+    pkg = single[0];
+    [locked] = single[1];
     editText(dir, 'pnpm-workspace.yaml', (t) => `${t.trimEnd()}\n\nauditConfig:\n  ignoreGhsas:\n${ignored}\n`);
     editJson(dir, 'dependency-allowlist.json', (a) => {
       a.auditIgnores['GHSA-fc5q-39xc-vjpf'] = {
