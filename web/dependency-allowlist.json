@@ -1,5 +1,5 @@
 {
-  "$comment": "Approved direct npm dependencies for web/ (NFR-SEC-9). Adding, removing or re-classifying an entry requires a reviewed PR. scripts/check-dependency-policy.mjs enforces this file in CI before any install runs. 'runtime' entries ship to browsers; 'dev' entries are build/test tooling only and never reach the bundle or the runtime image. 'overrides' entries force a transitive package to an exact version (pnpm-workspace.yaml overrides), each with why and when to remove it; the check refuses any other override. 'auditIgnores' entries let pnpm audit skip one advisory that has no fix yet (pnpm-workspace.yaml auditConfig.ignoreGhsas), for one package at one version, with why, when to remove it and a review date at most 30 days away; the check refuses an entry once that date passes or the lockfile moves that package.",
+  "$comment": "Approved direct npm dependencies for web/ (NFR-SEC-9). Adding, removing or re-classifying an entry requires a reviewed PR. scripts/check-dependency-policy.mjs enforces this file in CI before any install runs. 'runtime' entries ship to browsers; 'dev' entries are build/test tooling only and never reach the bundle or the runtime image. 'overrides' entries force a transitive package to an exact version (pnpm-workspace.yaml overrides), each with why, when to remove it and a review date at most 30 days away (an override holds back Dependabot's security updates of its package); the check refuses any other override, and one whose date passes. 'auditIgnores' entries let pnpm audit skip one advisory that has no fix yet (pnpm-workspace.yaml auditConfig.ignoreGhsas), for one package at one version, with why, when to remove it and a review date at most 30 days away; the check refuses an entry once that date passes or the lockfile moves that package. 'releaseAgeExceptions' entries let one exact version younger than pnpm's 7-day rule in (pnpm-workspace.yaml minimumReleaseAgeExclude, one name@version line each), with the advisories it fixes, its publish time and why; the check refuses an entry once its version is 7 days old (the image build alone skips that) or the lockfile no longer holds that version.",
   "runtime": {
     "react": {
       "justification": "UI library chosen by D1 (ADR-0001).",
@@ -76,10 +76,12 @@
   "overrides": {
     "minimatch": {
       "version": "11.0.9",
+      "reviewBy": "2026-12-31",
       "justification": "GHSA-cf2h-pxjq-68xw (high), GHSA-c859-jr93-m5j4 and GHSA-hqmv-qgp3-jx75 (moderate), all published 2026-12-01, against 11.0.3, the version this entry first pinned for GHSA-g3hv-75wg-m249 (moderate, 2026-10-27); 11.0.9 has every fix and is the newest version past the 7-day rule. Only ESLint uses minimatch (eslint, @eslint/config-array, @typescript-eslint/typescript-estree: dev tooling, never in the bundle); ESLint lints the same 73 files with 11.0.3 and 11.0.9, with no findings either way.",
       "remove": "When eslint, @eslint/config-array and @typescript-eslint/typescript-estree all depend on minimatch 11.0.8 or later (eslint 10.15.0 and typescript-eslint 8.73.0 do) and the policy check accepts the npm: alias peer @typescript/native that typescript-eslint 8.73.0 and later declare: delete this entry and the override in pnpm-workspace.yaml, then reinstall.",
       "approvedBy": "Owner, 2026-11-05 (PR #59: \"B. Force 11.0.3 inside #59\", \"A. Allow named, pinned overrides\"); 11.0.9: owner, 2026-12-03 (\"A. Move the override to 11.0.9\")"
     }
   },
-  "auditIgnores": {}
+  "auditIgnores": {},
+  "releaseAgeExceptions": {}
 }

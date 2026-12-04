@@ -803,6 +803,15 @@ Labels in use: `slice-2` (covers 2, 2b and 2c), `deferred`.
   `npm:` alias peer (`@typescript/native`) that the dependency policy check refuses: updating it
   needs that check changed first (DEC-011). The picomatch audit exception went too, its advisory
   withdrawn; no exception is left, and the policy tests build their own.
+- **A security fix younger than 7 days may be let in at one exact version** (owner, 2026-12-04, DEC-011:
+  "security fixes are not to wait"): its `name@x.y.z` under `minimumReleaseAgeExclude` in
+  `web/pnpm-workspace.yaml` and an entry under `releaseAgeExceptions` in `web/dependency-allowlist.json`
+  with its advisories, publish time and why; the policy check refuses the entry once the version is 7
+  days old (not in the image build) or the lockfile no longer holds it, so a Dependabot security pull
+  request gets its exception in the same pull request. None at present. Every override now carries a
+  `reviewBy` date at most 30 days away, because an override blocks Dependabot's security updates of its
+  package (minimatch's is 2026-12-31). The policy tests build their own overrides and exceptions from
+  the lockfile.
 - **Every Combobox passes `expandIcon={comboboxExpandIcon}`** (`web/src/ui/combobox.ts`, DEC-040):
   since Fluent UI 9.75 the arrow is otherwise a tab stop of its own, and axe fails it for its size.
   The arrow is still under 24 px; DEC-040 says why that is acceptable and when it stops being so.
