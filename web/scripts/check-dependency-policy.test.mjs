@@ -71,16 +71,20 @@ const DAY = 86_400_000;
 const dayOf = (date) => date.toISOString().slice(0, 10);
 
 /**
- * Gives every override and audit exception the files already hold a review date 20 days after `now`, so a test that
- * injects `now` is not about the dates of the committed entries (they are real-calendar dates, and an entry goes when
- * its removal condition holds).
+ * Prepares a copy for a test that injects `now`: every override and audit exception the files already hold gets a
+ * review date 20 days after `now`, and every release-age exception they hold goes, its minimumReleaseAgeExclude line
+ * and its entry both. Such a test is then not about the committed entries' real-calendar dates: an override goes when
+ * its removal condition holds, a release-age exception once its version is 7 days old, and before its publish time an
+ * injected `now` would read it as "in the future".
  */
 function settle(dir, now) {
   editJson(dir, 'dependency-allowlist.json', (a) => {
     for (const entry of [...Object.values(a.overrides ?? {}), ...Object.values(a.auditIgnores ?? {})]) {
       entry.reviewBy = dayOf(new Date(now.getTime() + 20 * DAY));
     }
+    if (a.releaseAgeExceptions) a.releaseAgeExceptions = {};
   });
+  editText(dir, 'pnpm-workspace.yaml', (t) => t.replace(/^minimumReleaseAgeExclude:[^\n]*\n(?: {2}- [^\n]*\n)*/m, ''));
 }
 
 after(() => {
