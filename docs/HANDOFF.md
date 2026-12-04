@@ -802,17 +802,19 @@ Labels in use: `slice-2` (covers 2, 2b and 2c), `deferred`.
   pins, so its security updates for minimatch failed. typescript-eslint 8.73.0 and later declare an
   `npm:` alias peer (`@typescript/native`) that the dependency policy check refuses: updating it
   needs that check changed first (DEC-011). The picomatch audit exception went too, its advisory
-  withdrawn; no exception is left, and the policy tests build their own.
+  withdrawn; no audit exception is left, and the policy tests build their own.
 - **A security fix younger than 7 days may be let in at one exact version** (owner, 2026-12-04, DEC-011:
   "security fixes are not to wait"): its `name@x.y.z` under `minimumReleaseAgeExclude` in
   `web/pnpm-workspace.yaml` and an entry under `releaseAgeExceptions` in `web/dependency-allowlist.json`
-  with its advisories, publish time and why; the policy check refuses the entry once the version is 7
+  with its advisories, publish time, why and the owner's approval (`approvedBy`); the policy check refuses the entry once the version is 7
   days old (not in the image build) or the lockfile no longer holds it, so a Dependabot security pull
   request gets its exception in the same pull request. One at present: cross-spawn 7.1.0, which ends at
   2026-12-05 18:48:48 UTC, when a commit removes it (the version then passes the rule). Every override now carries a
   `reviewBy` date at most 30 days away, because an override blocks Dependabot's security updates of its
   package (minimatch's is 2026-12-31). The policy tests build their own overrides and exceptions from
-  the lockfile.
+  the lockfile; their check of the committed files runs without the calendar, so a passed date fails
+  only `pnpm run policy`. #95's review round 1 (`/code-review`, 2026-12-04) added the `approvedBy`
+  check, names with capitals or `~`, and refuses list items under settings that hold maps.
 - **Every Combobox passes `expandIcon={comboboxExpandIcon}`** (`web/src/ui/combobox.ts`, DEC-040):
   since Fluent UI 9.75 the arrow is otherwise a tab stop of its own, and axe fails it for its size.
   The arrow is still under 24 px; DEC-040 says why that is acceptable and when it stops being so.

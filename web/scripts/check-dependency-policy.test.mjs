@@ -106,8 +106,11 @@ after(() => {
 });
 
 describe('repository policy files', () => {
+  // Without the calendar: a committed entry whose date has passed (an override's or audit exception's reviewBy, a
+  // release-age exception's end) then fails the policy job, which runs with dates (`pnpm run policy`), and not this
+  // test as well, where it would read as a broken test.
   it('pass the policy check as committed', () => {
-    assert.deepEqual(checkPolicy(webDir), []);
+    assert.deepEqual(checkPolicy(webDir, { reviewDates: false }), []);
   });
 });
 
@@ -436,6 +439,7 @@ describe('release-age exceptions', () => {
     advisories: ['GHSA-fc5q-39xc-vjpf'],
     released,
     justification: 'For the tests of the rules.',
+    approvedBy: 'The tests.',
   });
   let dir;
   let pkg;
@@ -600,6 +604,8 @@ describe('release-age exceptions', () => {
     ['a publish time that is a number', (e) => ({ ...e, released: releasedAt }), 'needs "released"'],
     ['no reason', (e) => ({ ...e, justification: undefined }), 'needs "justification"'],
     ['a reason too short to be one', (e) => ({ ...e, justification: 'because' }), 'needs "justification"'],
+    ['no approval', (e) => ({ ...e, approvedBy: undefined }), 'needs "approvedBy"'],
+    ['an empty approval', (e) => ({ ...e, approvedBy: '  ' }), 'needs "approvedBy"'],
   ]) {
     it(`fails on ${name}`, () => {
       editJson(dir, 'dependency-allowlist.json', (a) => {
@@ -627,6 +633,34 @@ describe('release-age exceptions', () => {
       a.releaseAgeExceptions[key].released = '2026-11-28T18:48:48Z';
     });
     assert.deepEqual(checkPolicy(dir, { now }), []);
+  });
+
+  it('passes for a name with capitals and "~", as npm\'s older names have', () => {
+    // Simulates such a package: a transitive one of the lockfile, renamed in the copy's lockfile and exception.
+    const { dependencies = {}, devDependencies = {} } = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+    dir = fixture();
+    settle(dir, now);
+    const found = lockedPackage(dir, { except: [...Object.keys(dependencies), ...Object.keys(devDependencies)] });
+    const legacy = `${found.name[0].toUpperCase()}${found.name.slice(1)}~legacy`;
+    const literal = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const [name, version] = [literal(found.name), literal(found.version)];
+    // Its keys ("name@x.y.z", quoted or not) and its dependents' lines ("name: x.y.z"), never part of another name.
+    editText(dir, 'pnpm-lock.yaml', (t) =>
+      t
+        .replace(new RegExp(`(?<![\\w@/.~-])${name}@${version}(?![\\w.])`, 'g'), `${legacy}@${found.version}`)
+        .replace(new RegExp(`^(\\s+)${name}: ${version}$`, 'gm'), `$1${legacy}: ${found.version}`),
+    );
+    setUp({ name: legacy, version: found.version });
+    assert.deepEqual(checkPolicy(dir, { now }), []);
+  });
+
+  it('reads names with "(", ")", "\'", "!", "*" or a leading "~" as no exact version', () => {
+    for (const bad of ['a(b)@1.0.0', "a'b@1.0.0", 'a!b@1.0.0', 'a*b@1.0.0', '~ab@1.0.0', '@Scope/ab@1.0.0']) {
+      assert.ok(!EXACT_PACKAGE_VERSION.test(bad), bad);
+    }
+    for (const good of ['JSONStream@1.3.5', 'a~b@1.0.0', '@scope/Ab@1.0.0']) {
+      assert.ok(EXACT_PACKAGE_VERSION.test(good), good);
+    }
   });
 
   it('fails on a banned package', () => {
@@ -917,6 +951,17 @@ describe('workspace yaml reader', () => {
     assert.deepEqual(errors, []);
     assert.deepEqual(settings.minimumReleaseAgeExclude, ['one-package@1.0.0', '@scope/two-package@2.0.0']);
     assert.equal(settings.savePrefix, '');
+  });
+
+  it('reports list items under a setting that holds a map', () => {
+    for (const key of ['overrides', 'auditConfig', 'allowBuilds']) {
+      const { settings, errors } = parseWorkspaceYaml(`${key}:\n  - react@19.0.0\nsavePrefix: ''\n`);
+      assert.ok(
+        errors.some((e) => e.includes('unsupported structure near "- react@19.0.0"')),
+        `${key}\n${errors.join('\n')}`,
+      );
+      assert.ok(!Array.isArray(settings[key]), key);
+    }
   });
 
   it('reports a map entry after list items', () => {

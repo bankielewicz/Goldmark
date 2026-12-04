@@ -99,8 +99,17 @@ const LIFECYCLE_SCRIPTS = [
 ];
 
 export const EXACT_VERSION = /^\d+\.\d+\.\d+$/;
-/** One exact version that minimumReleaseAgeExclude lets in: name@x.y.z, no range, pattern or prerelease. */
-export const EXACT_PACKAGE_VERSION = /^((?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*)@(\d+\.\d+\.\d+)$/;
+/**
+ * One exact version that minimumReleaseAgeExclude lets in: name@x.y.z, no range, pattern or prerelease. The name may
+ * hold what npm's older names do, capitals and "~" after the first character; not "(", ")", "'", "!" or "*", which
+ * the lockfile's keys, the quoting or YAML would read as something else.
+ */
+export const EXACT_PACKAGE_VERSION = /^((?:@[a-z0-9][a-z0-9._-]*\/)?[A-Za-z0-9][A-Za-z0-9._~-]*)@(\d+\.\d+\.\d+)$/;
+/** The names the release-age rules accept, for their error messages. */
+const EXACT_PACKAGE_VERSION_TEXT =
+  'name@x.y.z, a name of letters, digits and "._~-" (not "~" first) with an optional lowercase @scope/';
+/** The top-level settings that hold a list; any other key with list items under it is refused. */
+const TOP_LEVEL_LISTS = new Set(['minimumReleaseAgeExclude']);
 /** A registry publish time, as npm gives it: UTC, to the second or the millisecond. */
 const RELEASE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
 /** A GitHub advisory ID, the only kind of ID pnpm audit may ignore (auditConfig.ignoreGhsas). */
@@ -142,7 +151,7 @@ export function parseWorkspaceYaml(text) {
       // A top-level key with no value may hold a list itself ("minimumReleaseAgeExclude: - name@1.2.3").
       const top = line.match(/^ {2}-\s+(\S+)\s*$/);
       const held = currentMap ? settings[currentMap] : null;
-      if (top && held && (Array.isArray(held) || Object.keys(held).length === 0)) {
+      if (top && held && TOP_LEVEL_LISTS.has(currentMap) && (Array.isArray(held) || Object.keys(held).length === 0)) {
         if (!Array.isArray(held)) settings[currentMap] = [];
         settings[currentMap].push(unquote(top[1]));
         continue;
@@ -567,7 +576,9 @@ export function checkPolicy(webDir, { now = new Date(), reviewDates = true } = {
   for (const [key, entry] of Object.entries(releaseAgeExceptions)) {
     const exact = key.match(EXACT_PACKAGE_VERSION);
     if (!exact) {
-      errors.push(`dependency-allowlist.json: release-age exception "${key}" must be one exact version, name@x.y.z`);
+      errors.push(
+        `dependency-allowlist.json: release-age exception "${key}" must be one exact version, ${EXACT_PACKAGE_VERSION_TEXT}`,
+      );
     } else {
       checkForbidden(exact[1], 'dependency-allowlist.json releaseAgeExceptions', errors);
     }
@@ -585,6 +596,11 @@ export function checkPolicy(webDir, { now = new Date(), reviewDates = true } = {
     }
     if (typeof entry?.justification !== 'string' || entry.justification.trim().length < 10) {
       errors.push(`dependency-allowlist.json: release-age exception "${key}" needs "justification"`);
+    }
+    if (typeof entry?.approvedBy !== 'string' || entry.approvedBy.trim() === '') {
+      errors.push(
+        `dependency-allowlist.json: release-age exception "${key}" needs "approvedBy", the owner's approval (who, when, the words)`,
+      );
     }
   }
 
@@ -673,10 +689,12 @@ export function checkPolicy(webDir, { now = new Date(), reviewDates = true } = {
       }
       seenExcluded.add(item);
       if (!EXACT_PACKAGE_VERSION.test(item)) {
-        errors.push(`pnpm-workspace.yaml: minimumReleaseAgeExclude "${item}" must be one exact version, name@x.y.z`);
+        errors.push(
+          `pnpm-workspace.yaml: minimumReleaseAgeExclude "${item}" must be one exact version, ${EXACT_PACKAGE_VERSION_TEXT}`,
+        );
       } else if (!Object.hasOwn(releaseAgeExceptions, item)) {
         errors.push(
-          `pnpm-workspace.yaml: minimumReleaseAgeExclude "${item}" is not in dependency-allowlist.json "releaseAgeExceptions"; skipping the 7-day rule requires a reviewed entry with its advisories, its publish time and why`,
+          `pnpm-workspace.yaml: minimumReleaseAgeExclude "${item}" is not in dependency-allowlist.json "releaseAgeExceptions"; skipping the 7-day rule requires a reviewed entry with its advisories, its publish time, why and the owner's approval`,
         );
       }
     }
