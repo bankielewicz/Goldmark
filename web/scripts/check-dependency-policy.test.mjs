@@ -975,6 +975,24 @@ describe('workspace yaml reader', () => {
     }
   });
 
+  it('reports a "__proto__" key in any map, which would set its prototype instead', () => {
+    for (const text of [
+      'auditConfig:\n  __proto__:\n    - GHSA-fc5q-39xc-vjpf\n',
+      "auditConfig:\n  '__proto__':\n    - GHSA-fc5q-39xc-vjpf\n",
+      'overrides:\n  __proto__: 1.0.0\n',
+      'allowBuilds:\n  __proto__: true\n',
+    ]) {
+      const { settings, errors } = parseWorkspaceYaml(`${text}savePrefix: ''\n`);
+      assert.ok(
+        errors.some((e) => e.includes('unsupported key "__proto__"')),
+        `${text}\n${errors.join('\n')}`,
+      );
+      const map = settings[Object.keys(settings)[0]];
+      assert.equal(Object.getPrototypeOf(map), Object.prototype, text);
+      assert.equal(settings.savePrefix, '', text);
+    }
+  });
+
   it('reports a map entry after list items', () => {
     const { errors } = parseWorkspaceYaml('minimumReleaseAgeExclude:\n  - one-package@1.0.0\n  other: true\n');
     assert.ok(errors.some((e) => e.includes('unsupported structure')));

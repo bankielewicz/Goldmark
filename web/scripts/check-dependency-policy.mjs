@@ -171,6 +171,12 @@ export function parseWorkspaceYaml(text) {
         errors.push(`pnpm-workspace.yaml: unsupported structure near "${raw.trim()}"`);
         continue;
       }
+      // "__proto__" would set the map's prototype, not a key, so the check would never see it.
+      if (m[2] === '__proto__') {
+        errors.push(`pnpm-workspace.yaml: unsupported key "__proto__" under "${currentMap}"`);
+        currentList = null;
+        continue;
+      }
       if (m[3] === '') {
         if (!MAPS_OF_LISTS.has(currentMap)) {
           errors.push(`pnpm-workspace.yaml: unsupported structure near "${raw.trim()}"`);
