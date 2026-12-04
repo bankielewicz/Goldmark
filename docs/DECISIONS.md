@@ -356,7 +356,12 @@ plan in DEC-021 and `docs/HANDOFF.md` is the working plan. PRD assumption A1
   `@typescript/native` as an `npm:` alias, which the policy check refuses, and the
   override tests take their fixtures from the committed override; two dated
   exceptions for cross-spawn. The next typescript-eslint update meets the same
-  `npm:` alias, whichever way this went.
+  `npm:` alias, whichever way this went. The picomatch exception went in the same
+  pull request: GitHub withdrew GHSA-fc5q-39xc-vjpf on 2026-11-18, so it matched
+  nothing and would have failed every branch at its review date, 2026-12-18
+  (owner: "A. In PR #95 now (Recommended)"; rejected: B, its own pull request
+  later; C, waiting for that date). No exception is left, and the
+  audit-exception tests add their own entry instead of using a committed one.
 
 ## DEC-012 Front-end tooling choices
 

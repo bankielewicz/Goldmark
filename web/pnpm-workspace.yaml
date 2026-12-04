@@ -35,11 +35,10 @@ savePrefix: ''
 overrides:
   minimatch: 11.0.9
 
-# Advisories that pnpm audit skips because no fix exists yet. Each one must be
-# listed under "auditIgnores" in dependency-allowlist.json, for one package at
-# one version, with why and when to remove it; the policy check refuses the
-# entry once the lockfile holds that package at another version. Edit this by
-# hand: `pnpm audit --ignore` rewrites the whole file.
-auditConfig:
-  ignoreGhsas:
-    - GHSA-fc5q-39xc-vjpf
+# An advisory that pnpm audit must skip because no fix exists yet goes under
+# auditConfig.ignoreGhsas, and must be listed under "auditIgnores" in
+# dependency-allowlist.json, for one package at one version, with why and when
+# to remove it; the policy check refuses the entry once the lockfile holds that
+# package at another version. Edit it by hand: `pnpm audit --ignore` rewrites the
+# whole file. None at present: picomatch's went on 2026-12-03, after GitHub
+# withdrew its advisory.

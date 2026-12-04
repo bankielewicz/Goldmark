@@ -81,14 +81,5 @@
       "approvedBy": "Owner, 2026-11-05 (PR #59: \"B. Force 11.0.3 inside #59\", \"A. Allow named, pinned overrides\"); 11.0.9: owner, 2026-12-03 (\"A. Move the override to 11.0.9\")"
     }
   },
-  "auditIgnores": {
-    "GHSA-fc5q-39xc-vjpf": {
-      "package": "picomatch",
-      "version": "4.0.7",
-      "reviewBy": "2026-12-18",
-      "justification": "GHSA-fc5q-39xc-vjpf (high, published 2026-10-19, reviewed 2026-11-17): a crafted glob pattern can make picomatch 4.0.7 and earlier backtrack exponentially. No fixed version exists. Only development tools use it (typescript-eslint through tinyglobby, and Vite), on this repository's own patterns; it is not in the browser bundle.",
-      "remove": "When picomatch ships a fixed version: delete this entry and the auditConfig.ignoreGhsas line, and update picomatch. The check fails once the lockfile holds picomatch at another version, or after the reviewBy date: then re-check the advisory, and either remove the entry or give it a new date.",
-      "approvedBy": "Owner, 2026-11-17 (PR #59: \"A. Listed, self-expiring (Recommended)\", after the advisor's review) and 2026-11-18 (\"A. Add a review-by date (Recommended)\")"
-    }
-  }
+  "auditIgnores": {}
 }

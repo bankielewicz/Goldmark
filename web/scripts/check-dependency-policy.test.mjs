@@ -240,10 +240,24 @@ describe('overrides', () => {
 
 describe('audit exceptions', () => {
   let dir;
+  const ignored = '    - GHSA-fc5q-39xc-vjpf';
+  // The committed files hold no exception (picomatch's went on 2026-12-03, after GitHub withdrew its advisory), so each
+  // test starts from one as a reviewed entry reads: picomatch at the version the lockfile holds, to be reviewed within
+  // the 30 days the check allows.
   beforeEach(() => {
     dir = fixture();
+    editText(dir, 'pnpm-workspace.yaml', (t) => `${t.trimEnd()}\n\nauditConfig:\n  ignoreGhsas:\n${ignored}\n`);
+    editJson(dir, 'dependency-allowlist.json', (a) => {
+      a.auditIgnores['GHSA-fc5q-39xc-vjpf'] = {
+        package: 'picomatch',
+        version: '4.0.7',
+        reviewBy: new Date(Date.now() + 20 * 86_400_000).toISOString().slice(0, 10),
+        justification: 'An exception for the tests of the rules.',
+        remove: 'When these tests no longer need one.',
+        approvedBy: 'The tests.',
+      };
+    });
   });
-  const ignored = '    - GHSA-fc5q-39xc-vjpf';
 
   it('fails when an advisory is ignored without an allow-list entry', () => {
     editText(dir, 'pnpm-workspace.yaml', (t) => t.replace(ignored, `${ignored}\n    - GHSA-g3hv-75wg-m249`));

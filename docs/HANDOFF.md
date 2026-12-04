@@ -801,7 +801,8 @@ Labels in use: `slice-2` (covers 2, 2b and 2c), `deferred`.
   7.1.0 to pass the 7-day rule (2026-12-05 18:48 UTC). Dependabot can't update a package an override
   pins, so its security updates for minimatch failed. typescript-eslint 8.73.0 and later declare an
   `npm:` alias peer (`@typescript/native`) that the dependency policy check refuses: updating it
-  needs that check changed first (DEC-011).
+  needs that check changed first (DEC-011). The picomatch audit exception went too, its advisory
+  withdrawn; no exception is left, and the policy tests build their own.
 - **Every Combobox passes `expandIcon={comboboxExpandIcon}`** (`web/src/ui/combobox.ts`, DEC-040):
   since Fluent UI 9.75 the arrow is otherwise a tab stop of its own, and axe fails it for its size.
   The arrow is still under 24 px; DEC-040 says why that is acceptable and when it stops being so.
