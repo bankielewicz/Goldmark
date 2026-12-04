@@ -362,6 +362,8 @@ plan in DEC-021 and `docs/HANDOFF.md` is the working plan. PRD assumption A1
   (owner: "A. In PR #95 now (Recommended)"; rejected: B, its own pull request
   later; C, waiting for that date). No exception is left, and the
   audit-exception tests add their own entry instead of using a committed one.
+  cross-spawn went to 7.1.0 on 2026-12-04, before that date, by the release-age
+  exception of the next bullet.
 - **A security fix does not wait for the 7-day rule (owner, 2026-12-04, a plan
   made with `/html-plan`; this widens the settings above):** the owner: "i don't
   see a valid reason why we would prevent updates to libraries/npm packages
@@ -411,8 +413,14 @@ plan in DEC-021 and `docs/HANDOFF.md` is the working plan. PRD assumption A1
   owner's "My go-ahead covers both": the exception, if this pull request merges
   before 2026-12-05 18:48 UTC (the entry then ends at that time, and a later
   commit removes it); otherwise `pnpm update cross-spawn` after that time, with
-  no exception, as decided above. Not changed: the 7-day rule, `trustPolicy`, the
-  audit and its exceptions.
+  no exception, as decided above. #99 merged into #95's branch at 18:11 UTC on
+  2026-12-04, so #95 took the exception: `cross-spawn@7.1.0` (released
+  2026-11-28T18:48:48.179Z), which ends at 2026-12-05 18:48:48 UTC; `pnpm update
+  cross-spawn` then moved only cross-spawn, and `pnpm audit --audit-level low`
+  found no known vulnerabilities. This first real exception showed that the tests'
+  injected clock read it as a publish time in the future, so the tests' copies now
+  set committed release-age exceptions aside. Not changed: the 7-day rule,
+  `trustPolicy`, the audit and its exceptions.
 
 ## DEC-012 Front-end tooling choices
 

@@ -797,8 +797,8 @@ Labels in use: `slice-2` (covers 2, 2b and 2c), `deferred`.
   9.75.2 the owner had the update finished in a branch of ours (Dependabot stops rebasing a pull
   request others push to, and closes its own once `main` has the version).
 - **An advisory against a package only ESLint uses still fails every branch** (CI's audit, level low).
-  On 2026-12-03 five did (DEC-011): the minimatch override moved to 11.0.9, and cross-spawn waits for
-  7.1.0 to pass the 7-day rule (2026-12-05 18:48 UTC). Dependabot can't update a package an override
+  On 2026-12-03 five did (DEC-011): the minimatch override moved to 11.0.9, and on 2026-12-04 cross-spawn
+  went to 7.1.0 through a release-age exception (below), which ends at 2026-12-05 18:48:48 UTC. Dependabot can't update a package an override
   pins, so its security updates for minimatch failed. typescript-eslint 8.73.0 and later declare an
   `npm:` alias peer (`@typescript/native`) that the dependency policy check refuses: updating it
   needs that check changed first (DEC-011). The picomatch audit exception went too, its advisory
@@ -808,7 +808,8 @@ Labels in use: `slice-2` (covers 2, 2b and 2c), `deferred`.
   `web/pnpm-workspace.yaml` and an entry under `releaseAgeExceptions` in `web/dependency-allowlist.json`
   with its advisories, publish time and why; the policy check refuses the entry once the version is 7
   days old (not in the image build) or the lockfile no longer holds it, so a Dependabot security pull
-  request gets its exception in the same pull request. None at present. Every override now carries a
+  request gets its exception in the same pull request. One at present: cross-spawn 7.1.0, which ends at
+  2026-12-05 18:48:48 UTC, when a commit removes it (the version then passes the rule). Every override now carries a
   `reviewBy` date at most 30 days away, because an override blocks Dependabot's security updates of its
   package (minimatch's is 2026-12-31). The policy tests build their own overrides and exceptions from
   the lockfile.

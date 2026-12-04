@@ -83,5 +83,12 @@
     }
   },
   "auditIgnores": {},
-  "releaseAgeExceptions": {}
+  "releaseAgeExceptions": {
+    "cross-spawn@7.1.0": {
+      "advisories": ["GHSA-ghv9-86vm-4v8m", "GHSA-m6qr-m48x-3xhh"],
+      "released": "2026-11-28T18:48:48.179Z",
+      "justification": "GHSA-ghv9-86vm-4v8m (critical) and GHSA-m6qr-m48x-3xhh (high), command and argument injection on Windows, affect cross-spawn from 7.0.0 and 7.0.4 below 7.1.0; 7.1.0 fixes both. Only ESLint uses cross-spawn (dev tooling, never in the bundle), and its range ^7.0.6 takes 7.1.0. The 7-day rule lets 7.1.0 in at 2026-12-05 18:48:48 UTC; this entry lets it in now.",
+      "approvedBy": "Owner, 2026-12-04: \"Own PR now, use it if first (Recommended)\"; \"If that PR merges before 2026-12-05 18:48 UTC, #95 adds the cross-spawn 7.1.0 exception and updates; otherwise #95 runs pnpm update cross-spawn after 18:48 UTC. My go-ahead covers both.\" (#99 merged 2026-12-04 18:11 UTC)"
+    }
+  }
 }

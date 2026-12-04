@@ -49,4 +49,7 @@ overrides:
 # fixes, its publish time (`npm view <package> time`) and why. The policy check refuses
 # a name, a range or a prerelease here, and refuses the entry once the version is
 # 7 days old (remove both then) or the lockfile no longer holds it. Edit it by hand:
-# `pnpm audit --fix` also writes an override and rewrites the whole file. None at present.
+# `pnpm audit --fix` also writes an override and rewrites the whole file. One at present:
+# cross-spawn 7.1.0 (owner, 2026-12-04), which ends at 2026-12-05 18:48:48 UTC.
+minimumReleaseAgeExclude:
+  - cross-spawn@7.1.0
