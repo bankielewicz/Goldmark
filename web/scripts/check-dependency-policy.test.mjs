@@ -84,7 +84,21 @@ function settle(dir, now) {
     }
     if (a.releaseAgeExceptions) a.releaseAgeExceptions = {};
   });
-  editText(dir, 'pnpm-workspace.yaml', (t) => t.replace(/^minimumReleaseAgeExclude:[^\n]*\n(?: {2}- [^\n]*\n)*/m, ''));
+  editText(dir, 'pnpm-workspace.yaml', (t) => withoutSetting(t, 'minimumReleaseAgeExclude'));
+}
+
+/**
+ * pnpm-workspace.yaml's text without one top-level setting: its line and every blank, comment or indented line under
+ * it, up to the next top-level setting, since a comment or a blank line may sit inside its list.
+ */
+function withoutSetting(text, key) {
+  const lines = text.split('\n');
+  const start = lines.findIndex((l) => l.startsWith(`${key}:`));
+  if (start < 0) return text;
+  let end = start + 1;
+  while (end < lines.length && (lines[end].trim() === '' || /^\s/.test(lines[end]) || lines[end].startsWith('#')))
+    end++;
+  return [...lines.slice(0, start), ...lines.slice(end)].join('\n');
 }
 
 after(() => {
@@ -94,6 +108,33 @@ after(() => {
 describe('repository policy files', () => {
   it('pass the policy check as committed', () => {
     assert.deepEqual(checkPolicy(webDir), []);
+  });
+});
+
+describe('test fixtures', () => {
+  it('set a release-age list aside with comments and blank lines in it, and keep the next setting', () => {
+    const dir = fixture();
+    writeFileSync(
+      join(dir, 'pnpm-workspace.yaml'),
+      [
+        'minimumReleaseAge: 10080',
+        'minimumReleaseAgeExclude: # why',
+        '  # until it ends',
+        '  - a-package@1.0.0',
+        '',
+        "  - '@scope/b-package@2.0.0' # why",
+        '# a comment at column 0',
+        '  - c-package@3.0.0',
+        "savePrefix: ''",
+        '',
+      ].join('\n'),
+    );
+    settle(dir, new Date('2026-11-20T12:00:00Z'));
+    const { settings, errors } = parseWorkspaceYaml(readFileSync(join(dir, 'pnpm-workspace.yaml'), 'utf8'));
+    assert.deepEqual(errors, []);
+    assert.equal(settings.minimumReleaseAgeExclude, undefined);
+    assert.equal(settings.minimumReleaseAge, '10080');
+    assert.equal(settings.savePrefix, '');
   });
 });
 
