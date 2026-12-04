@@ -190,7 +190,7 @@ describe('overrides', () => {
   beforeEach(() => {
     dir = fixture();
   });
-  const override = '  minimatch: 11.0.3';
+  const override = '  minimatch: 11.0.9';
 
   it('fails when an override is not allow-listed', () => {
     editText(dir, 'pnpm-workspace.yaml', (t) => t.replace(override, `${override}\n  react: 19.0.0`));
@@ -205,7 +205,7 @@ describe('overrides', () => {
   });
 
   it('fails on an override with a selector', () => {
-    editText(dir, 'pnpm-workspace.yaml', (t) => t.replace(override, '  eslint>minimatch: 11.0.3'));
+    editText(dir, 'pnpm-workspace.yaml', (t) => t.replace(override, '  eslint>minimatch: 11.0.9'));
     assert.ok(checkPolicy(dir).some((e) => e.includes('override "eslint>minimatch" is not in')));
   });
 
@@ -225,7 +225,7 @@ describe('overrides', () => {
   });
 
   it('fails when the lockfile forces something else', () => {
-    editText(dir, 'pnpm-lock.yaml', (t) => t.replace(`overrides:\n${override}`, 'overrides:\n  minimatch: 11.0.2'));
+    editText(dir, 'pnpm-lock.yaml', (t) => t.replace(`overrides:\n${override}`, 'overrides:\n  minimatch: 11.0.8'));
     assert.ok(checkPolicy(dir).some((e) => e.includes('its "overrides" differ from pnpm-workspace.yaml')));
   });
 

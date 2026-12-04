@@ -33,7 +33,7 @@ savePrefix: ''
 # it move on. Each one must be listed under "overrides" in
 # dependency-allowlist.json at this exact version, with why and when to remove it.
 overrides:
-  minimatch: 11.0.3
+  minimatch: 11.0.9
 
 # Advisories that pnpm audit skips because no fix exists yet. Each one must be
 # listed under "auditIgnores" in dependency-allowlist.json, for one package at

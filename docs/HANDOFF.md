@@ -796,6 +796,12 @@ Labels in use: `slice-2` (covers 2, 2b and 2c), `deferred`.
   `pnpm run policy:dedupe`; the fix is `pnpm dedupe` and committing the lockfile (DEC-011). For
   9.75.2 the owner had the update finished in a branch of ours (Dependabot stops rebasing a pull
   request others push to, and closes its own once `main` has the version).
+- **An advisory against a package only ESLint uses still fails every branch** (CI's audit, level low).
+  On 2026-12-03 five did (DEC-011): the minimatch override moved to 11.0.9, and cross-spawn waits for
+  7.1.0 to pass the 7-day rule (2026-12-05 18:48 UTC). Dependabot can't update a package an override
+  pins, so its security updates for minimatch failed. typescript-eslint 8.73.0 and later declare an
+  `npm:` alias peer (`@typescript/native`) that the dependency policy check refuses: updating it
+  needs that check changed first (DEC-011).
 - **Every Combobox passes `expandIcon={comboboxExpandIcon}`** (`web/src/ui/combobox.ts`, DEC-040):
   since Fluent UI 9.75 the arrow is otherwise a tab stop of its own, and axe fails it for its size.
   The arrow is still under 24 px; DEC-040 says why that is acceptable and when it stops being so.

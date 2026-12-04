@@ -337,6 +337,26 @@ plan in DEC-021 and `docs/HANDOFF.md` is the working plan. PRD assumption A1
   before it does, so it is not part of the policy job that runs before any
   install. Rejected: B, relying on the smoke alone (it caught this, slowly and
   unreadably).
+- **Advisories of 2026-12-01 against ESLint's tools (owner, 2026-12-03, a plan
+  made with `/html-plan`):** CI's audit failed on `main` and on every pull request
+  with five advisories, all in packages only ESLint uses: minimatch 11.0.3, the
+  version the override above pinned (GHSA-cf2h-pxjq-68xw high,
+  GHSA-c859-jr93-m5j4 and GHSA-hqmv-qgp3-jx75 moderate; fixed in 11.0.8), and
+  cross-spawn 7.0.6 (GHSA-ghv9-86vm-4v8m critical, GHSA-m6qr-m48x-3xhh high,
+  published 2026-12-04; both Windows only, batch files; fixed in 7.1.0). The
+  owner kept the plan's four proposals: "A. A fix PR on main, then main into PR
+  #91"; "A. Move the override to 11.0.9" (the newest fixed version past the
+  7-day rule; ESLint lints the same 73 files with it as with 11.0.3); "A. Wait,
+  then update cross-spawn after 2026-12-05 18:48 UTC", when 7.1.0 passes the
+  7-day rule, with no exception (the exceptions above are for advisories with no
+  fix, and here a fix exists that the rule holds back for a few days); and "A. I
+  merge main into the branch and push" for PR #91. Rejected: removing the
+  override, since eslint 10.15.0 and typescript-eslint 8.73.0 depend on minimatch
+  11, but every typescript-eslint from 8.73.0 declares an optional peer
+  `@typescript/native` as an `npm:` alias, which the policy check refuses, and the
+  override tests take their fixtures from the committed override; two dated
+  exceptions for cross-spawn. The next typescript-eslint update meets the same
+  `npm:` alias, whichever way this went.
 
 ## DEC-012 Front-end tooling choices
 
