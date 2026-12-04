@@ -242,15 +242,21 @@ describe('audit exceptions', () => {
   let dir;
   const ignored = '    - GHSA-fc5q-39xc-vjpf';
   // The committed files hold no exception (picomatch's went on 2026-12-03, after GitHub withdrew its advisory), so each
-  // test starts from one as a reviewed entry reads: picomatch at the version the lockfile holds, to be reviewed within
-  // the 30 days the check allows.
+  // test starts from one as a reviewed entry reads, due for review within the 30 days the check allows. It is for react,
+  // a runtime dependency the lockfile always holds, at the one version the lockfile holds now, so an update of any
+  // package leaves these tests as they are.
+  const pkg = 'react';
+  let locked;
   beforeEach(() => {
     dir = fixture();
+    const held = [...(parseLockfile(readFileSync(join(dir, 'pnpm-lock.yaml'), 'utf8')).versions.get(pkg) ?? [])];
+    assert.equal(held.length, 1, `the lockfile must hold one ${pkg}, as an exception's package does`);
+    [locked] = held;
     editText(dir, 'pnpm-workspace.yaml', (t) => `${t.trimEnd()}\n\nauditConfig:\n  ignoreGhsas:\n${ignored}\n`);
     editJson(dir, 'dependency-allowlist.json', (a) => {
       a.auditIgnores['GHSA-fc5q-39xc-vjpf'] = {
-        package: 'picomatch',
-        version: '4.0.7',
+        package: pkg,
+        version: locked,
         reviewBy: new Date(Date.now() + 20 * 86_400_000).toISOString().slice(0, 10),
         justification: 'An exception for the tests of the rules.',
         remove: 'When these tests no longer need one.',
@@ -295,11 +301,11 @@ describe('audit exceptions', () => {
   });
 
   it('fails once the lockfile holds the package at another version', () => {
-    editText(dir, 'pnpm-lock.yaml', (t) => t.replaceAll('picomatch@4.0.7', 'picomatch@4.0.8'));
+    editText(dir, 'pnpm-lock.yaml', (t) => t.replaceAll(`${pkg}@${locked}`, `${pkg}@99.0.0`));
     assert.ok(
       checkPolicy(dir).some((e) =>
         e.includes(
-          'is for picomatch 4.0.7, but the lockfile has 4.0.8; re-check the advisory, then remove or update the entry',
+          `is for ${pkg} ${locked}, but the lockfile has 99.0.0; re-check the advisory, then remove or update the entry`,
         ),
       ),
     );
@@ -307,13 +313,13 @@ describe('audit exceptions', () => {
 
   it('fails when the entry names a version or a package the lockfile does not have', () => {
     editJson(dir, 'dependency-allowlist.json', (a) => {
-      a.auditIgnores['GHSA-fc5q-39xc-vjpf'].version = '4.0.6';
+      a.auditIgnores['GHSA-fc5q-39xc-vjpf'].version = '0.0.1';
     });
-    assert.ok(checkPolicy(dir).some((e) => e.includes('is for picomatch 4.0.6, but the lockfile has 4.0.7')));
+    assert.ok(checkPolicy(dir).some((e) => e.includes(`is for ${pkg} 0.0.1, but the lockfile has ${locked}`)));
     editJson(dir, 'dependency-allowlist.json', (a) => {
       a.auditIgnores['GHSA-fc5q-39xc-vjpf'].package = 'left-pad';
     });
-    assert.ok(checkPolicy(dir).some((e) => e.includes('is for left-pad 4.0.6, but the lockfile has none')));
+    assert.ok(checkPolicy(dir).some((e) => e.includes('is for left-pad 0.0.1, but the lockfile has none')));
   });
 
   it('fails once the review date has passed, and on a date more than 30 days away or missing', () => {
